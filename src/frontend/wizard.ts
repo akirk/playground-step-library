@@ -33,12 +33,9 @@ const wizardState: WizardState = {
 const step2SelectedSteps: string[] = [];
 
 const stepCategories = {
-	'Content': ['addPage', 'addPost', 'importContent', 'importWxr', 'importWordPressFiles'],
-	'Plugins': ['installPlugin', 'githubPluginRelease', 'installPluginZip'],
-	'Themes': ['installTheme', 'githubThemeRelease'],
-	'Users': ['createUser', 'login'],
-	'Settings': ['setSiteName', 'setLandingPage', 'updateOption', 'runPhp'],
-	'Advanced': ['addFilter', 'runWpInstallationWizard']
+	'wizard-content-steps': ['addPage', 'addPost', 'addMedia', 'importWxr'],
+	'wizard-config-steps': ['createUser', 'login', 'setSiteName', 'setLandingPage', 'setSiteOption'],
+	'wizard-advanced-steps': ['addFilter', 'runPHP']
 };
 
 export function getWizardState(): WizardState {
@@ -57,35 +54,30 @@ export function initWizard(dependencies?: WizardDependencies): void {
 function populateWizardStepCards(): void {
 	if (!wizardDeps) return;
 
-	const step2Container = document.getElementById('wizard-step-2-grid');
-	if (!step2Container) return;
-
-	step2Container.innerHTML = '';
-
 	Object.entries(stepCategories).forEach(([category, steps]) => {
+		const step2Container = document.getElementById(category);
+		if (!step2Container) return;
+		step2Container.replaceChildren();
+
 		steps.forEach(stepName => {
 			const stepData = wizardDeps!.customSteps[stepName];
 			if (!stepData) return;
 
-			const card = document.createElement('div');
+			const card = document.createElement('button');
+			card.setAttribute('aria-pressed', 'false');
 			card.className = 'wizard-step-card';
 			card.dataset.step = stepName;
 			card.dataset.wizardStep = '2';
 
-			const title = document.createElement('h4');
+			const title = document.createElement('strong');
 			title.textContent = stepData.name || stepName;
 			card.appendChild(title);
 
 			if (stepData.description) {
-				const description = document.createElement('p');
+				const description = document.createElement('span');
 				description.textContent = stepData.description;
 				card.appendChild(description);
 			}
-
-			const categoryTag = document.createElement('span');
-			categoryTag.className = 'wizard-category-tag';
-			categoryTag.textContent = category;
-			card.appendChild(categoryTag);
 
 			card.addEventListener('click', () => {
 				toggleWizardStepSelection(stepName, 2, card);
@@ -98,6 +90,7 @@ function populateWizardStepCards(): void {
 
 function toggleWizardStepSelection(stepName: string, wizardStep: number, card: HTMLElement): void {
 	const isSelected = card.classList.contains('selected');
+	card.setAttribute('aria-pressed', String(!isSelected));
 
 	if (isSelected) {
 		card.classList.remove('selected');
@@ -191,7 +184,8 @@ export function updateWizardPluginList(): void {
 		urlSpan.textContent = pluginUrl;
 		item.appendChild(urlSpan);
 
-		const removeBtn = document.createElement('span');
+		const removeBtn = document.createElement('button');
+		removeBtn.setAttribute('aria-label', 'Remove ' + item.textContent);
 		removeBtn.className = 'remove';
 		removeBtn.textContent = '×';
 		removeBtn.onclick = () => removeWizardPlugin(index);
@@ -224,7 +218,8 @@ export function updateWizardThemeList(): void {
 		urlSpan.textContent = themeUrl;
 		item.appendChild(urlSpan);
 
-		const removeBtn = document.createElement('span');
+		const removeBtn = document.createElement('button');
+		removeBtn.setAttribute('aria-label', 'Remove ' + item.textContent);
 		removeBtn.className = 'remove';
 		removeBtn.textContent = '×';
 		removeBtn.onclick = () => removeWizardTheme(index);
@@ -262,7 +257,8 @@ function updateWizardSelectedList(): void {
 		nameSpan.textContent = name;
 		item.appendChild(nameSpan);
 
-		const removeBtn = document.createElement('span');
+		const removeBtn = document.createElement('button');
+		removeBtn.setAttribute('aria-label', 'Remove ' + item.textContent);
 		removeBtn.className = 'remove';
 		removeBtn.textContent = '×';
 		removeBtn.onclick = () => {
@@ -302,7 +298,8 @@ function updateWizardSelectedList2(): void {
 		nameSpan.textContent = name;
 		item.appendChild(nameSpan);
 
-		const removeBtn = document.createElement('span');
+		const removeBtn = document.createElement('button');
+		removeBtn.setAttribute('aria-label', 'Remove ' + item.textContent);
 		removeBtn.className = 'remove';
 		removeBtn.textContent = '×';
 		removeBtn.onclick = () => {
@@ -331,6 +328,7 @@ export function removeWizardStep(stepName: string, wizardStep: number): void {
 	const card = document.querySelector(`[data-step="${stepName}"][data-wizard-step="${wizardStep}"]`);
 	if (card) {
 		card.classList.remove('selected');
+		card.setAttribute('aria-pressed', 'false');
 	}
 }
 
@@ -345,6 +343,12 @@ function goToWizardStep(stepNumber: number): void {
 	const newStepEl = document.getElementById(`wizard-step-${wizardState.currentStep}`);
 	if (newStepEl) {
 		newStepEl.style.display = 'block';
+		const heading = newStepEl.querySelector('h2');
+		if (heading) {
+			heading.tabIndex = -1;
+			heading.focus({ preventScroll: true });
+		}
+		document.getElementById('wizard-content')!.scrollTop = 0;
 	}
 
 	updateWizardProgress();
@@ -361,6 +365,8 @@ function updateWizardProgress(): void {
 	document.querySelectorAll('.wizard-step-indicator').forEach((indicator, index) => {
 		const stepNum = index + 1;
 		indicator.classList.remove('active', 'completed');
+		indicator.toggleAttribute('disabled', stepNum > wizardState.currentStep + 1);
+		indicator.setAttribute('aria-current', stepNum === wizardState.currentStep ? 'step' : 'false');
 
 		if (stepNum < wizardState.currentStep) {
 			indicator.classList.add('completed');
@@ -424,11 +430,9 @@ function generateStepConfigurations(): void {
 		const form = document.createElement('div');
 		form.className = 'wizard-form-group';
 
-		const varsArray = Array.isArray(stepData.vars)
-			? stepData.vars
-			: Object.entries(stepData.vars).map(([name, config]) => ({ name, ...config as any }));
-
-		varsArray.forEach(varConfig => {
+		const values = wizardState.stepConfigurations[stepName] ??= {};
+		stepData.vars.forEach(varConfig => {
+			if (varConfig.deprecated || varConfig.type === 'button') return;
 			const varName = varConfig.name;
 			const formGroup = document.createElement('div');
 			formGroup.className = 'wizard-form-group';
@@ -453,36 +457,26 @@ function generateStepConfigurations(): void {
 				}
 			} else {
 				input = document.createElement('input');
-				input.type = varConfig.type || 'text';
+				input.type = varConfig.type === 'boolean' ? 'checkbox' : varConfig.type || 'text';
 			}
 
 			input.name = varName;
-			if ('placeholder' in input) {
-				input.placeholder = varConfig.placeholder || '';
+			input.id = `wizard-${stepName}-${varName}`;
+			label.htmlFor = input.id;
+			const value = values[varName] ?? varConfig.default ?? varConfig.samples?.[0] ?? input.value;
+			if (input instanceof HTMLInputElement && input.type === 'checkbox') {
+				input.checked = value === true || value === 'true';
+			} else {
+				input.value = String(value);
 			}
-			if ('value' in input) {
-				input.value = varConfig.default || '';
-			}
-
-			if (varConfig.description) {
-				const description = document.createElement('small');
-				description.textContent = varConfig.description;
-				formGroup.appendChild(description);
-			}
-
+			const save = () => {
+				values[varName] = input instanceof HTMLInputElement && input.type === 'checkbox'
+					? input.checked : input.value;
+			};
+			save();
+			input.addEventListener('input', save);
 			formGroup.appendChild(input);
 			form.appendChild(formGroup);
-
-			if (!wizardState.stepConfigurations[stepName]) {
-				wizardState.stepConfigurations[stepName] = {};
-			}
-			const inputValue = ('value' in input) ? input.value : '';
-			wizardState.stepConfigurations[stepName][varName] = inputValue;
-
-			input.addEventListener('input', () => {
-				const updatedValue = ('value' in input) ? input.value : '';
-				wizardState.stepConfigurations[stepName][varName] = updatedValue;
-			});
 		});
 
 		configCard.appendChild(form);
@@ -625,58 +619,15 @@ function generateFinalBlueprint(): any {
 }
 
 function setupWizardEventListeners(): void {
-	const wizardToggle = document.getElementById('wizard-mode-toggle');
-	if (wizardToggle) {
-		wizardToggle.addEventListener('click', () => {
-			const wizardContainer = document.getElementById('wizard-container');
-			if (wizardContainer) {
-				wizardContainer.style.display = 'flex';
-				document.body.style.overflow = 'hidden';
+	const wizard = document.getElementById('wizard-container') as HTMLDialogElement;
+	document.getElementById('wizard-mode-toggle')?.addEventListener('click', () => {
+		resetWizardState();
+		wizard.showModal();
+		document.getElementById('plugin-url-input')?.focus();
+	});
 
-				setTimeout(() => {
-					const pluginInput = document.getElementById('plugin-url-input') as HTMLInputElement;
-					if (pluginInput) {
-						pluginInput.focus();
-					}
-				}, 100);
-			}
-		});
-	}
-
-	const wizardContainer = document.getElementById('wizard-container');
-	if (wizardContainer) {
-		wizardContainer.addEventListener('submit', (e) => {
-			e.preventDefault();
-			e.stopPropagation();
-		});
-
-		wizardContainer.addEventListener('keydown', (e) => {
-			if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') {
-				e.preventDefault();
-				e.stopPropagation();
-
-				const target = e.target as HTMLInputElement;
-				if (target.id === 'plugin-url-input') {
-					addWizardPlugin();
-				} else if (target.id === 'theme-url-input') {
-					addWizardTheme();
-				}
-			}
-		});
-	}
-
-	const wizardClose = document.getElementById('wizard-close');
-	if (wizardClose) {
-		wizardClose.addEventListener('click', () => {
-			applyWizardToMainInterface();
-
-			const wizardContainer = document.getElementById('wizard-container');
-			if (wizardContainer) {
-				wizardContainer.style.display = 'none';
-			}
-			document.body.style.overflow = '';
-		});
-	}
+	// Exiting must not replace the builder's existing steps with an unfinished draft.
+	document.getElementById('wizard-close')?.addEventListener('click', () => wizard.close());
 
 	const wizardPrev = document.getElementById('wizard-prev');
 	if (wizardPrev) {
@@ -732,33 +683,11 @@ function setupWizardEventListeners(): void {
 		const input = document.getElementById(inputId) as HTMLInputElement;
 		if (!input) return;
 
-		input.addEventListener('keydown', (e) => {
-			if (e.key === 'Enter') {
-				e.preventDefault();
-				e.stopImmediatePropagation();
-				return false;
-			}
-		});
-
-		input.addEventListener('keypress', (e) => {
-			if (e.key === 'Enter') {
-				e.preventDefault();
-				e.stopImmediatePropagation();
-				return false;
-			}
-		});
-
-		input.addEventListener('keyup', (e) => {
-			if (e.key === 'Enter') {
-				e.preventDefault();
-				e.stopImmediatePropagation();
-				if (inputId === 'plugin-url-input') {
-					addWizardPlugin();
-				} else if (inputId === 'theme-url-input') {
-					addWizardTheme();
-				}
-				return false;
-			}
+		input.addEventListener('keydown', event => {
+			if (event.key !== 'Enter') return;
+			event.preventDefault();
+			if (inputId === 'plugin-url-input') addWizardPlugin();
+			else addWizardTheme();
 		});
 	});
 
@@ -766,6 +695,8 @@ function setupWizardEventListeners(): void {
 	if (wizardTitle) {
 		wizardTitle.addEventListener('input', (e) => {
 			wizardState.projectTitle = (e.target as HTMLInputElement).value;
+			const preview = document.getElementById('wizard-final-blueprint') as HTMLTextAreaElement;
+			preview.value = JSON.stringify(generateFinalBlueprint(), null, 2);
 		});
 	}
 }
@@ -786,11 +717,7 @@ function applyWizardToMainInterface(): void {
 
 	const blueprintSteps = document.getElementById('blueprint-steps');
 	if (blueprintSteps) {
-		const draghint = document.createElement('div');
-		draghint.id = 'draghint';
-		draghint.textContent = 'Click or drag the steps to add them here.';
-		blueprintSteps.innerHTML = '';
-		blueprintSteps.appendChild(draghint);
+		blueprintSteps.replaceChildren();
 
 		finalBlueprint.steps.forEach((stepConfig: any) => {
 			if (wizardDeps!.customSteps[stepConfig.step]) {
@@ -801,6 +728,7 @@ function applyWizardToMainInterface(): void {
 					showCallbacks
 				);
 
+				stepElement.removeAttribute('id');
 				if (stepConfig.vars) {
 					Object.keys(stepConfig.vars).forEach(varName => {
 						const input = stepElement.querySelector(`[name="${varName}"]`) as HTMLInputElement;
@@ -828,12 +756,7 @@ function applyWizardToMainInterface(): void {
 export function finishWizard(): void {
 	applyWizardToMainInterface();
 
-	const wizardContainer = document.getElementById('wizard-container');
-	if (wizardContainer) {
-		wizardContainer.style.display = 'none';
-	}
-	document.body.style.overflow = '';
-
+	(document.getElementById('wizard-container') as HTMLDialogElement).close();
 	resetWizardState();
 }
 
@@ -858,6 +781,7 @@ export function resetWizardState(): void {
 
 	document.querySelectorAll('.wizard-step-card').forEach(card => {
 		card.classList.remove('selected');
+		card.setAttribute('aria-pressed', 'false');
 	});
 
 	updateWizardPluginList();

@@ -80,6 +80,12 @@ export class EventHandlersController {
 		// Handle clicks within blueprint steps
 		if (target.closest('#blueprint-steps')) {
 			if (target.tagName === 'BUTTON') {
+				if (target.classList.contains('stepname')) {
+					const collapsed = target.closest('.step')!.classList.toggle('collapsed');
+					target.setAttribute('aria-expanded', String(!collapsed));
+					return;
+				}
+
 				// Code editor button
 				if (target.classList.contains('code-editor')) {
 					this.handleCodeEditorButton(event, target);
@@ -110,12 +116,6 @@ export class EventHandlersController {
 			// Handle SELECT changes
 			if (target.tagName === 'SELECT') {
 				blueprintEventBus.emit('blueprint:updated');
-				return;
-			}
-
-			// Toggle step collapse
-			if (target.classList.contains('stepname')) {
-				target.closest('.step')?.classList.toggle('collapsed');
 				return;
 			}
 		}
@@ -162,7 +162,7 @@ export class EventHandlersController {
 		}
 
 		// Handle remove button
-		if (target.classList.contains('remove')) {
+		if (target.closest('a.remove')) {
 			target.closest('.step')?.remove();
 			blueprintEventBus.emit('blueprint:updated');
 			event.preventDefault();

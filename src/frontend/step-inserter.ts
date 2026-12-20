@@ -35,16 +35,6 @@ function nameToSlug(name: string): string {
 }
 
 /**
- * Remove the drag hint element if it exists
- */
-function removeDragHint(container: HTMLElement): void {
-	const draghint = container.querySelector('#draghint');
-	if (draghint) {
-		draghint.remove();
-	}
-}
-
-/**
  * Add a step from a plugin or theme URL
  */
 export function addStepFromUrl(
@@ -64,8 +54,6 @@ export function addStepFromUrl(
 	if (!stepData) {
 		return false;
 	}
-
-	removeDragHint(deps.blueprintSteps);
 
 	const stepElement = createStep(stepType, stepData, deps.showCallbacks);
 	deps.blueprintSteps.appendChild(stepElement);
@@ -93,8 +81,6 @@ export function addLandingPageStep(
 		return false;
 	}
 
-	removeDragHint(deps.blueprintSteps);
-
 	const stepElement = createStep('setLandingPage', stepData, deps.showCallbacks);
 	deps.blueprintSteps.appendChild(stepElement);
 	stepElement.querySelectorAll('input,textarea').forEach(fixMouseCursor);
@@ -120,8 +106,6 @@ export function addPostStepFromHtml(
 	if (!stepData) {
 		return false;
 	}
-
-	removeDragHint(deps.blueprintSteps);
 
 	const stepElement = createStep('addPost', stepData, deps.showCallbacks);
 	deps.blueprintSteps.appendChild(stepElement);
@@ -161,8 +145,6 @@ export function addStepFromPhp(
 		return false;
 	}
 
-	removeDragHint(deps.blueprintSteps);
-
 	const stepElement = createStep(stepType, stepData, deps.showCallbacks);
 	deps.blueprintSteps.appendChild(stepElement);
 	stepElement.querySelectorAll('input,textarea').forEach(fixMouseCursor);
@@ -201,8 +183,6 @@ export function addStepFromCss(
 		return false;
 	}
 
-	removeDragHint(deps.blueprintSteps);
-
 	const stepElement = createStep('enqueueCss', stepData, deps.showCallbacks);
 	deps.blueprintSteps.appendChild(stepElement);
 	stepElement.querySelectorAll('input,textarea').forEach(fixMouseCursor);
@@ -238,8 +218,6 @@ export function addStepFromJs(
 		return false;
 	}
 
-	removeDragHint(deps.blueprintSteps);
-
 	const stepElement = createStep('enqueueJs', stepData, deps.showCallbacks);
 	deps.blueprintSteps.appendChild(stepElement);
 	stepElement.querySelectorAll('input,textarea').forEach(fixMouseCursor);
@@ -274,8 +252,6 @@ export function addStepsFromWpCli(
 	let addedCount = 0;
 
 	for (const command of commands) {
-		removeDragHint(deps.blueprintSteps);
-
 		const stepElement = createStep('runWpCliCommand', stepData, deps.showCallbacks);
 		deps.blueprintSteps.appendChild(stepElement);
 		stepElement.querySelectorAll('input,textarea').forEach(fixMouseCursor);

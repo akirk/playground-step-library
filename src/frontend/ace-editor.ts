@@ -75,7 +75,6 @@ export function updateAceStatusBar(
 
 	const lines = editor.getSession().getLength();
 	const chars = content.length;
-	const words = content.trim() ? content.trim().split(/\s+/).length : 0;
 
 	const formatNumber = (num: number) => num.toLocaleString('en-US');
 
@@ -85,11 +84,12 @@ export function updateAceStatusBar(
 	statusElement.textContent = '';
 
 	if (showManualEditWarning) {
-		const warningSpan = document.createElement('span');
-		warningSpan.className = 'status-warning';
-		warningSpan.id = 'resume-compilation-status';
-		warningSpan.title = 'Click to resume auto-compilation';
-		statusElement.appendChild(warningSpan);
+		const resumeButton = document.createElement('button');
+		resumeButton.className = 'status-warning';
+		resumeButton.id = 'resume-compilation-status';
+		resumeButton.textContent = 'Discard edits and resume';
+		resumeButton.title = 'Automatic compilation is paused. Discard manual edits and resume.';
+		statusElement.appendChild(resumeButton);
 	}
 
 	const infoSpan = document.createElement('span');
@@ -103,162 +103,92 @@ export function updateAceStatusBar(
 	statusElement.appendChild(modeSpan);
 }
 
-export function initBlueprintAceEditor(
-	getBlueprintValue: () => string,
-	isManualEditMode: { value: boolean },
-	transformJson: () => void
-): void {
-	if (blueprintAceEditor) {
-		blueprintAceEditor.focus();
-		return;
-	}
+// Programmatic writes must never pause compilation or enter the manual undo history.
+let updatingBlueprint = false;
 
+export function setCompiledBlueprint(value: string): void {
 	const textarea = document.getElementById('blueprint-compiled') as HTMLTextAreaElement;
-	const currentValue = textarea.value;
-	const wrapper = document.getElementById('blueprint-compiled-wrapper') as HTMLElement;
-	const wrapperHeight = wrapper.offsetHeight;
+	textarea.value = value;
+	if (!blueprintAceEditor || blueprintAceEditor.getValue() === value) return;
 
-	initializeAceEditor(textarea, currentValue, wrapperHeight, getBlueprintValue, isManualEditMode, transformJson);
+	updatingBlueprint = true;
+	try {
+		blueprintAceEditor.setValue(value, -1);
+		blueprintAceEditor.session.getUndoManager().reset();
+	} finally {
+		updatingBlueprint = false;
+	}
 }
 
-function initializeAceEditor(
-	textarea: HTMLTextAreaElement,
-	currentValue: string,
-	textareaHeight: number,
-	getBlueprintValue: () => string,
+export function initBlueprintAceEditor(
 	isManualEditMode: { value: boolean },
 	transformJson: () => void
 ): void {
+	const textarea = document.getElementById('blueprint-compiled') as HTMLTextAreaElement;
+	const status = document.getElementById('blueprint-status')!;
+	const container = document.createElement('div');
+	container.id = 'blueprint-compiled-ace';
+
 	loadAceEditor().then(() => {
-		const wrapper = document.getElementById('blueprint-compiled-wrapper') as HTMLElement;
-
-		if (textareaHeight > 0) {
-			wrapper.style.height = textareaHeight + 'px';
-		}
-
-		const container = document.createElement('div');
-		container.id = 'blueprint-compiled-ace';
-
-		wrapper.insertBefore(container, textarea);
+		const wasFocused = document.activeElement === textarea;
+		textarea.before(container);
+		const editor = (window as any).ace.edit(container, {
+			theme: getAceTheme(),
+			mode: 'ace/mode/json',
+			fontSize: 14,
+			showPrintMargin: false,
+			wrap: true,
+			tabSize: 2,
+			useSoftTabs: true,
+			highlightActiveLine: false,
+			highlightGutterLine: false,
+			highlightSelectedWord: false,
+			showFoldWidgets: false
+		});
+		editor.textInput.getElement().setAttribute('aria-label', 'Blueprint JSON');
+		editor.renderer.setPadding(12);
+		editor.renderer.setScrollMargin(12, 12);
+		editor.setValue(textarea.value, -1);
+		blueprintAceEditor = editor;
 		textarea.style.display = 'none';
+		status.classList.add('active');
 
-		blueprintAceEditor = (window as any).ace.edit(container);
-		blueprintAceEditor.setTheme(getAceTheme());
-		blueprintAceEditor.session.setMode('ace/mode/json');
-		blueprintAceEditor.setFontSize(14);
-		blueprintAceEditor.setShowPrintMargin(false);
-		blueprintAceEditor.session.setUseWrapMode(true);
-		blueprintAceEditor.session.setTabSize(2);
-		blueprintAceEditor.session.setUseSoftTabs(true);
-		blueprintAceEditor.setValue(currentValue, -1);
-		blueprintAceEditor.setOptions({
-			highlightActiveLine: true,
-			highlightGutterLine: true
-		});
-
-		const blueprintStatus = document.getElementById('blueprint-status') as HTMLElement;
-		blueprintStatus.classList.add('active');
-
-		const updateBlueprintStatus = () => {
-			updateAceStatusBar(blueprintAceEditor, blueprintStatus, 'JSON', isManualEditMode.value);
-		};
-
-		blueprintAceEditor.getSession().on('change', () => {
-			textarea.value = blueprintAceEditor.getValue();
-			if (!isManualEditMode.value) {
+		const updateStatus = () => updateAceStatusBar(editor, status, 'JSON', isManualEditMode.value);
+		editor.session.on('change', () => {
+			if (!updatingBlueprint) {
 				isManualEditMode.value = true;
-				updateBlueprintStatus();
+				textarea.value = editor.getValue();
 			}
+			updateStatus();
 		});
+		editor.session.selection.on('changeCursor', updateStatus);
+		editor.session.selection.on('changeSelection', updateStatus);
+		updateStatus();
 
-		blueprintAceEditor.commands.addCommand({
-			name: 'closeEditorAndResume',
+		function resumeCompilation() {
+			if (isManualEditMode.value) {
+				isManualEditMode.value = false;
+				transformJson();
+				updateStatus();
+			}
+			editor.blur();
+		}
+		editor.commands.addCommand({
+			name: 'resumeCompilation',
 			bindKey: { win: 'Esc', mac: 'Esc' },
-			exec: function () {
-				// Destroy ace editor if it exists
-				if (blueprintAceEditor) {
-					blueprintAceEditor.destroy();
-					blueprintAceEditor = null;
-				}
-
-				// Remove ALL ace containers (in case there are duplicates)
-				const wrapper = document.getElementById('blueprint-compiled-wrapper');
-				if (wrapper) {
-					const aceContainers = wrapper.querySelectorAll('#blueprint-compiled-ace');
-					aceContainers.forEach(container => container.remove());
-					wrapper.style.removeProperty('height');
-				}
-
-				// Ensure textarea is visible
-				const blueprintTextarea = document.getElementById('blueprint-compiled') as HTMLTextAreaElement;
-				if (blueprintTextarea) {
-					blueprintTextarea.style.removeProperty('display');
-					// Force a reflow to ensure the textarea is rendered
-					blueprintTextarea.offsetHeight;
-				}
-
-				document.getElementById('blueprint-status')!.classList.remove('active');
-				isManualEditMode.value = false;
-				transformJson();
-			}
+			exec: resumeCompilation
 		});
-
-		blueprintAceEditor.getSession().selection.on('changeCursor', updateBlueprintStatus);
-		blueprintAceEditor.getSession().selection.on('changeSelection', updateBlueprintStatus);
-		updateBlueprintStatus();
-
-		blueprintStatus.addEventListener('click', function (e) {
-			if ((e.target as HTMLElement).id === 'resume-compilation-status') {
-				// Destroy ace editor if it exists
-				if (blueprintAceEditor) {
-					blueprintAceEditor.destroy();
-					blueprintAceEditor = null;
-				}
-
-				// Remove ALL ace containers (in case there are duplicates)
-				const wrapper = document.getElementById('blueprint-compiled-wrapper');
-				if (wrapper) {
-					const aceContainers = wrapper.querySelectorAll('#blueprint-compiled-ace');
-					aceContainers.forEach(container => container.remove());
-					wrapper.style.removeProperty('height');
-				}
-
-				// Ensure textarea is visible
-				const blueprintTextarea = document.getElementById('blueprint-compiled') as HTMLTextAreaElement;
-				if (blueprintTextarea) {
-					blueprintTextarea.style.removeProperty('display');
-					// Force a reflow to ensure the textarea is rendered
-					blueprintTextarea.offsetHeight;
-				}
-
-				blueprintStatus.classList.remove('active');
-				isManualEditMode.value = false;
-				transformJson();
-			}
+		status.addEventListener('click', event => {
+			if ((event.target as HTMLElement).id === 'resume-compilation-status') resumeCompilation();
 		});
-
-		setTimeout(() => {
-			if (blueprintAceEditor) {
-				blueprintAceEditor.resize();
-				blueprintAceEditor.renderer.updateFull();
-				blueprintAceEditor.focus();
-			}
-		}, 0);
-
-		setTimeout(() => {
-			if (blueprintAceEditor) {
-				blueprintAceEditor.resize();
-			}
-		}, 200);
-
-		window.addEventListener('resize', () => {
-			if (blueprintAceEditor) {
-				blueprintAceEditor.resize();
-			}
-		});
+		new ResizeObserver(() => editor.resize()).observe(container);
+		if (wasFocused) editor.focus();
 	}).catch(err => {
 		console.error('Failed to load Ace Editor:', err);
+		container.remove();
+		blueprintAceEditor = null;
 		textarea.style.display = '';
+		status.classList.remove('active');
 	});
 }
 
