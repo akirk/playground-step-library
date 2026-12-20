@@ -772,8 +772,16 @@ addEventListener('DOMContentLoaded', function () {
 	aceEditor.initBlueprintEditor(transformJson);
 	window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', aceEditor.updateAllAceEditorThemes);
 
-	// Intercept playground link clicks to regenerate URL if in manual edit mode
+	// Refresh the link from manual edits without restarting a running preview.
+	function preparePlaygroundLink(): boolean {
+		return !appState.isManualEditMode.value || blueprintCompilationController.transformJson({ updatePreview: false });
+	}
+
 	document.getElementById( 'playground-link' )!.addEventListener( 'click', function ( e ) {
+		if ( !preparePlaygroundLink() ) {
+			e.preventDefault();
+			return;
+		}
 		if ( window.goatcounter ) {
 			window.goatcounter.count( {
 				path: 'launch-playground',
@@ -786,15 +794,6 @@ addEventListener('DOMContentLoaded', function () {
 		const blueprintString = getBlueprintValue();
 		if ( blueprintString && blueprintString.trim() && !isBlueprintAlreadySaved() ) {
 			showSavePromptToast();
-		}
-
-		if ( appState.isManualEditMode.value ) {
-			e.preventDefault();
-			transformJson();
-			// Allow the click to proceed after transformJson updates the href
-			setTimeout( () => {
-				window.open( ( document.getElementById( 'playground-link' ) as HTMLAnchorElement ).href, '_blank' );
-			}, 0 );
 		}
 	} );
 
@@ -817,6 +816,7 @@ addEventListener('DOMContentLoaded', function () {
 	const moreOptionsMenu = document.getElementById( 'more-options-menu' );
 
 	document.getElementById( 'copy-playground-url-menu' )!.addEventListener( 'click', async function ( e ) {
+		if ( !preparePlaygroundLink() ) return;
 		const playgroundUrl = ( document.getElementById( 'playground-link' ) as HTMLAnchorElement ).href;
 		const button = e.currentTarget as HTMLElement;
 		const originalContent = button.cloneNode( true );
@@ -1161,8 +1161,9 @@ addEventListener('DOMContentLoaded', function () {
 			if ( opts.phpVersion ) {
 				( document.getElementById( 'php-version' ) as HTMLSelectElement ).value = opts.phpVersion;
 			}
-			if ( opts.phpExtensionBundles !== undefined ) {
-				( document.getElementById( 'phpExtensionBundles' ) as HTMLInputElement ).checked = opts.phpExtensionBundles;
+			const extensions = document.getElementById( 'phpExtensionBundles' ) as HTMLInputElement | null;
+			if ( extensions && opts.phpExtensionBundles !== undefined ) {
+				extensions.checked = opts.phpExtensionBundles;
 			}
 			if ( opts.mode ) {
 				( document.getElementById( 'mode' ) as HTMLSelectElement ).value = opts.mode;
