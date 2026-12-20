@@ -985,11 +985,7 @@ export function registerWebMcpTools(deps: WebMcpControllerDependencies): () => v
 						const removedCount = getWorkspaceStepElements(deps.blueprintSteps).length;
 						isManualEditMode.value = false;
 						setElementValue(document.getElementById('title') as HTMLInputElement | null, '');
-						deps.blueprintSteps.textContent = '';
-						const draghint = document.createElement('div');
-						draghint.id = 'draghint';
-						draghint.textContent = 'Click or drag the steps to add them here.';
-						deps.blueprintSteps.appendChild(draghint);
+						deps.blueprintSteps.replaceChildren();
 						setElementValue(document.getElementById('examples') as HTMLSelectElement | null, 'Examples');
 
 						blueprintEventBus.emit('blueprint:updated');

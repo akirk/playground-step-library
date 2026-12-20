@@ -1,3 +1,4 @@
+import { isManualEditMode } from './app-state';
 import { AceEditorInstance } from './types';
 
 let aceLoaded = false;
@@ -65,8 +66,7 @@ export function updateAllAceEditorThemes(): void {
 export function updateAceStatusBar(
 	editor: AceEditorInstance,
 	statusElement: HTMLElement,
-	modeName: string,
-	showManualEditWarning = false
+	modeName: string
 ): void {
 	const cursor = editor.getCursorPosition();
 	const line = cursor.row + 1;
@@ -83,15 +83,6 @@ export function updateAceStatusBar(
 
 	statusElement.textContent = '';
 
-	if (showManualEditWarning) {
-		const resumeButton = document.createElement('button');
-		resumeButton.className = 'status-warning';
-		resumeButton.id = 'resume-compilation-status';
-		resumeButton.textContent = 'Discard edits and resume';
-		resumeButton.title = 'Automatic compilation is paused. Discard manual edits and resume.';
-		statusElement.appendChild(resumeButton);
-	}
-
 	const infoSpan = document.createElement('span');
 	infoSpan.className = 'status-info';
 	infoSpan.textContent = `Ln ${line}, Col ${col} | ${formatNumber(lines)} lines, ${formatNumber(chars)} chars${selectionInfo}`;
@@ -103,13 +94,34 @@ export function updateAceStatusBar(
 	statusElement.appendChild(modeSpan);
 }
 
+function updateBlueprintStatus(): void {
+	const status = document.getElementById('blueprint-status')!;
+	status.classList.toggle('active', !!blueprintAceEditor || isManualEditMode.value);
+	if (isManualEditMode.value) {
+		if (status.querySelector('#resume-compilation-status')) return;
+		const resumeButton = document.createElement('button');
+		resumeButton.className = 'status-warning';
+		resumeButton.id = 'resume-compilation-status';
+		resumeButton.textContent = 'Discard edits and resume';
+		resumeButton.title = 'Automatic compilation is paused. Discard manual edits and resume.';
+		status.replaceChildren(resumeButton);
+	} else if (blueprintAceEditor) {
+		updateAceStatusBar(blueprintAceEditor, status, 'JSON');
+	} else {
+		status.replaceChildren();
+	}
+}
+
 // Programmatic writes must never pause compilation or enter the manual undo history.
 let updatingBlueprint = false;
 
 export function setCompiledBlueprint(value: string): void {
 	const textarea = document.getElementById('blueprint-compiled') as HTMLTextAreaElement;
 	textarea.value = value;
-	if (!blueprintAceEditor || blueprintAceEditor.getValue() === value) return;
+	if (!blueprintAceEditor || blueprintAceEditor.getValue() === value) {
+		updateBlueprintStatus();
+		return;
+	}
 
 	updatingBlueprint = true;
 	try {
@@ -120,12 +132,37 @@ export function setCompiledBlueprint(value: string): void {
 	}
 }
 
-export function initBlueprintAceEditor(
-	isManualEditMode: { value: boolean },
-	transformJson: () => void
-): void {
+export function initBlueprintEditor(transformJson: () => void): void {
 	const textarea = document.getElementById('blueprint-compiled') as HTMLTextAreaElement;
 	const status = document.getElementById('blueprint-status')!;
+
+	// The textarea is editable before Ace is ready and if the scripts fail to load.
+	textarea.addEventListener('input', () => {
+		isManualEditMode.value = true;
+		updateBlueprintStatus();
+	});
+
+	function resumeCompilation() {
+		if (isManualEditMode.value) {
+			isManualEditMode.value = false;
+			transformJson();
+			updateBlueprintStatus();
+		}
+		blueprintAceEditor?.blur();
+	}
+	status.addEventListener('click', event => {
+		if ((event.target as HTMLElement).id === 'resume-compilation-status') resumeCompilation();
+	});
+
+	const observer = new IntersectionObserver(entries => {
+		if (!entries.some(entry => entry.isIntersecting)) return;
+		observer.disconnect();
+		attachBlueprintAceEditor(textarea, resumeCompilation);
+	});
+	observer.observe(document.getElementById('blueprint-compiled-wrapper')!);
+}
+
+function attachBlueprintAceEditor(textarea: HTMLTextAreaElement, resumeCompilation: () => void): void {
 	const container = document.createElement('div');
 	container.id = 'blueprint-compiled-ace';
 
@@ -151,35 +188,21 @@ export function initBlueprintAceEditor(
 		editor.setValue(textarea.value, -1);
 		blueprintAceEditor = editor;
 		textarea.style.display = 'none';
-		status.classList.add('active');
-
-		const updateStatus = () => updateAceStatusBar(editor, status, 'JSON', isManualEditMode.value);
 		editor.session.on('change', () => {
 			if (!updatingBlueprint) {
 				isManualEditMode.value = true;
 				textarea.value = editor.getValue();
 			}
-			updateStatus();
+			updateBlueprintStatus();
 		});
-		editor.session.selection.on('changeCursor', updateStatus);
-		editor.session.selection.on('changeSelection', updateStatus);
-		updateStatus();
+		editor.session.selection.on('changeCursor', updateBlueprintStatus);
+		editor.session.selection.on('changeSelection', updateBlueprintStatus);
+		updateBlueprintStatus();
 
-		function resumeCompilation() {
-			if (isManualEditMode.value) {
-				isManualEditMode.value = false;
-				transformJson();
-				updateStatus();
-			}
-			editor.blur();
-		}
 		editor.commands.addCommand({
 			name: 'resumeCompilation',
 			bindKey: { win: 'Esc', mac: 'Esc' },
 			exec: resumeCompilation
-		});
-		status.addEventListener('click', event => {
-			if ((event.target as HTMLElement).id === 'resume-compilation-status') resumeCompilation();
 		});
 		new ResizeObserver(() => editor.resize()).observe(container);
 		if (wasFocused) editor.focus();
@@ -188,7 +211,7 @@ export function initBlueprintAceEditor(
 		container.remove();
 		blueprintAceEditor = null;
 		textarea.style.display = '';
-		status.classList.remove('active');
+		updateBlueprintStatus();
 	});
 }
 

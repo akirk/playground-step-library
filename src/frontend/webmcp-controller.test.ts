@@ -100,7 +100,8 @@ function setupDom() {
 		<input type="radio" name="blueprint-version" value="v1" checked>
 		<input type="radio" name="blueprint-version" value="v2">
 		<div id="step-library"></div>
-		<div id="blueprint-steps"><div id="draghint">Click or drag the steps to add them here.</div></div>
+		<div id="blueprint-steps"></div>
+		<div id="draghint">Add a step</div>
 		<textarea id="blueprint-compiled">{}</textarea>
 		<a id="playground-link" href="#">Launch</a>
 		<div id="split-view-container" style="display: none;"><iframe id="playground-iframe"></iframe></div>
@@ -512,6 +513,8 @@ describe('WebMCP Controller', () => {
 		const cleared = await exec('clear_blueprint', {});
 		expect(cleared.status).toBe('cleared');
 		expect(cleared.removed_steps).toBe(1);
+		expect(document.querySelectorAll('#draghint')).toHaveLength(1);
+		expect(document.querySelector('#blueprint-steps')!.childElementCount).toBe(0);
 		expect(document.querySelectorAll('#blueprint-steps .step').length).toBe(0);
 	});
 });

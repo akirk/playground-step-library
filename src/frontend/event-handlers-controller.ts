@@ -42,6 +42,8 @@ export class EventHandlersController {
 	 */
 	private handleClick(event: MouseEvent): void {
 		const target = event.target as HTMLElement;
+		// Wizard fields are a draft until the user applies them.
+		if (target.closest('#wizard-container')) return;
 		let dialog: HTMLDialogElement | null;
 
 		// Handle backdrop clicks on code editor dialog

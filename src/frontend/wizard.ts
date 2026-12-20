@@ -5,16 +5,12 @@
  */
 
 import { StepDefinition, WizardState } from './types';
-import { showCallbacks } from './app-state';
+import { isManualEditMode, showCallbacks } from './app-state';
 import { createStep } from './step-renderer';
 import { blueprintEventBus } from './blueprint-event-bus';
 
 export interface WizardDependencies {
 	customSteps: Record<string, StepDefinition>;
-	setBlueprintValue: (value: string) => void;
-	createStep?: (name: string, data: StepDefinition, showCallbacks: any) => HTMLElement;
-	showCallbacks?: any;
-	blueprintSteps?: HTMLElement;
 }
 
 let wizardDeps: WizardDependencies | null = null;
@@ -598,18 +594,10 @@ function generateFinalBlueprint(): any {
 			step: stepName
 		};
 
-		if (wizardState.stepConfigurations[stepName]) {
-			const vars: Record<string, any> = {};
-			Object.keys(wizardState.stepConfigurations[stepName]).forEach(varName => {
-				const value = wizardState.stepConfigurations[stepName][varName];
-				if (value !== '' && value !== null && value !== undefined) {
-					vars[varName] = value;
-				}
-			});
-
-			if (Object.keys(vars).length > 0) {
-				stepConfig.vars = vars;
-			}
+		// An explicitly cleared field must override the builder's sample value.
+		const vars = wizardState.stepConfigurations[stepName];
+		if (vars && Object.keys(vars).length) {
+			stepConfig.vars = { ...vars };
 		}
 
 		blueprint.steps.push(stepConfig);
@@ -747,9 +735,8 @@ function applyWizardToMainInterface(): void {
 		});
 	}
 
-	wizardDeps.setBlueprintValue(JSON.stringify(finalBlueprint, null, '\t'));
-
-	// Emit blueprint:updated event instead of calling loadCombinedExamples directly
+	// Apply replaces the draft. Compile the new steps through the normal builder path.
+	isManualEditMode.value = false;
 	blueprintEventBus.emit('blueprint:updated');
 }
 

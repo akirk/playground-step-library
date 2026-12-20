@@ -16,13 +16,11 @@ import * as myBlueprints from './my-blueprints';
 import * as urlController from './url-controller';
 import { type URLControllerDependencies } from './url-controller';
 import * as wizard from './wizard';
-import { type WizardDependencies } from './wizard';
 import { type StepInserterDependencies } from './step-inserter';
 import { toastService } from './toast-service';
 import { parsePlaygroundQueryApi } from './playground-integration';
 import { getDragAfterElement } from './drag-drop';
 import { parseQueryParamsForBlueprint, getBlueprintUrlParam } from './query-params';
-import { createStep } from './step-renderer';
 import { generateLabel } from './label-generator';
 import { blueprintEventBus } from './blueprint-event-bus';
 import { HistoryController, type HistoryControllerDependencies } from './history-controller';
@@ -71,7 +69,6 @@ addEventListener('DOMContentLoaded', function () {
 	// Note: appState.showCallbacks and appState.isManualEditMode are imported from app-state.ts
 	// URL detection functions are imported from content-detection.ts
 	// DOM utility functions (domUtils.fixMouseCursor, etc.) are imported from dom-utils.ts
-	// createStep is now imported from step-renderer.ts
 
 	// Helper functions to get/set blueprint value from Ace editor or textarea
 	function getBlueprintValue(): string {
@@ -765,30 +762,14 @@ addEventListener('DOMContentLoaded', function () {
 	} );
 	stepLibraryController.clearFilter();
 
-	// Wizard Mode Implementation
-	// Initialize wizard with dependencies
-	const wizardDeps: WizardDependencies = {
-		customSteps,
-		setBlueprintValue,
-		createStep,
-		showCallbacks: appState.showCallbacks,
-		blueprintSteps
-	};
-
-	wizard.initWizard(wizardDeps);
+	wizard.initWizard({ customSteps });
 
 	// Make wizard functions globally accessible
 	window.removeWizardStep = wizard.removeWizardStep;
 	window.removeWizardPlugin = wizard.removeWizardPlugin;
 	window.removeWizardTheme = wizard.removeWizardTheme;
 
-	// Defer loading Ace until the JSON panel is visible, including on mobile.
-	const editorObserver = new IntersectionObserver(entries => {
-		if (!entries.some(entry => entry.isIntersecting)) return;
-		editorObserver.disconnect();
-		aceEditor.initBlueprintAceEditor(appState.isManualEditMode, transformJson);
-	});
-	editorObserver.observe(document.getElementById('blueprint-compiled-wrapper')!);
+	aceEditor.initBlueprintEditor(transformJson);
 	window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', aceEditor.updateAllAceEditorThemes);
 
 	// Intercept playground link clicks to regenerate URL if in manual edit mode
