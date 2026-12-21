@@ -61,28 +61,14 @@
 	}
 
 	& .status-warning {
-		color: light-dark(var(--warning-700), var(--warning-300));
-		font-weight: var(--font-weight-bold);
-		font-size: 12px;
-		flex-shrink: 0;
-		white-space: nowrap;
-		cursor: pointer;
-		padding: 2px 6px;
-		border-radius: 3px;
-		transition: all var(--transition-normal) var(--transition-ease);
-
-		&::before {
-			content: '⏸ Compilation Paused';
-		}
-
-		&:hover {
-			background-color: light-dark(rgba(34, 197, 94, 0.1), rgba(34, 197, 94, 0.2));
-			color: light-dark(rgb(21, 128, 61), rgb(134, 239, 172));
-
-			&::before {
-				content: '▶ Resume (changes will be lost!)';
-			}
-		}
+		background: transparent;
+		color: light-dark(var(--warning-800), var(--warning-300));
+		border: 0;
+		padding: 0;
+		font-family: inherit;
+		font-size: var(--font-size-xs);
+		text-decoration: underline;
+		text-underline-offset: 2px;
 	}
 
 	& .status-mode {
@@ -103,21 +89,65 @@
 	box-shadow: var(--shadow-component);
 }
 
+#blueprint-compiled-ace {
+	& .ace_scroller, & .ace_gutter {
+		background: var(--surface-color) !important;
+	}
+
+	& .ace_gutter {
+		border: none !important;
+	}
+
+	& .ace_gutter-cell {
+		color: var(--text-muted) !important;
+	}
+
+	& .ace_variable {
+		color: light-dark(var(--primary-700), var(--primary-300));
+	}
+
+	& .ace_string {
+		color: light-dark(var(--success-800), var(--success-300));
+	}
+
+	&:focus-within {
+		outline: 2px solid var(--link-color);
+		outline-offset: -2px;
+	}
+}
+
 #blueprint-status {
 	position: absolute;
-	bottom: 0;
-	left: 0;
-	right: 0;
+	inset: auto 0 0;
 	display: none;
-	z-index: 10;
-	border-radius: 0 0 var(--radius-lg) var(--radius-lg);
-	overflow: hidden;
-	border: 1px solid var(--border-component);
-	border-top: none;
-	box-shadow: var(--shadow-component);
+	color: var(--text-muted);
+	background: var(--surface-color);
+	border-top: 1px solid var(--border-color);
+	padding-inline: var(--spacing-3);
+	font-size: var(--font-size-xs);
+	height: 36px;
 
 	&.active {
 		display: flex;
+	}
+
+	& .status-info {
+		flex-shrink: 1;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	&:has(.status-warning) {
+		background: var(--warning-background-strong);
+	}
+
+	&:has(.status-warning) .status-info {
+		display: none;
+	}
+
+	& .status-mode {
+		color: var(--text-muted);
 	}
 }
 
@@ -138,10 +168,6 @@ button.code-editor {
 }
 
 @media (max-width: 734px) {
-	body {
-		padding: var(--spacing-2);
-	}
-
 	#code-editor[open] {
 		display: flex;
 		flex-direction: column;
@@ -187,309 +213,5 @@ button.code-editor {
 		flex: 0 0 auto;
 		align-self: flex-start;
 		margin-top: var(--spacing-4);
-	}
-
-	header {
-		margin-bottom: var(--spacing-4);
-	}
-
-	#blueprint-builder {
-		flex-direction: column;
-		width: 100%;
-		padding: 0;
-		margin: 0;
-		gap: 0;
-	}
-
-	#title-holder {
-		margin: 0 0 var(--spacing-4) 0;
-		padding: var(--spacing-3);
-	}
-
-	.header-row {
-		flex-wrap: wrap;
-	}
-
-	header h1 {
-		font-size: var(--font-size-2xl);
-		width: 100%;
-		margin-bottom: var(--spacing-3);
-	}
-
-
-	#blueprint-steps .step a.view-source {
-		display: none;
-	}
-
-	#options-wrapper {
-		position: static;
-	}
-
-	#further-options {
-		position: fixed;
-		left: var(--spacing-2);
-		right: var(--spacing-2);
-		top: auto;
-		min-width: auto;
-		max-width: none;
-		width: auto;
-	}
-
-	/* Hide the arrow on mobile */
-	.arrow {
-		display: none !important;
-	}
-
-	#steps-holder {
-		width: 100%;
-	}
-
-	#steps-group {
-		flex-direction: column;
-		position: relative;
-	}
-
-	#step-library-holder {
-		position: fixed;
-		top: 0;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		width: 100%;
-		height: 100%;
-		z-index: 1000;
-		border-radius: 0;
-		border: none;
-		display: none;
-		flex-direction: column;
-	}
-
-	#step-library-holder.mobile-visible {
-		display: flex;
-	}
-
-	#step-library {
-		flex: 1;
-		min-height: 0;
-		overflow-y: auto;
-	}
-
-	#blueprint-steps {
-		width: 100%;
-		min-height: auto;
-		border-radius: var(--radius-xl);
-		border: 1px solid var(--border-color);
-	}
-
-	#blueprint-steps div.header {
-		flex-wrap: wrap;
-		justify-content: flex-start;
-		align-items: flex-start;
-		gap: var(--spacing-2) var(--spacing-3);
-	}
-
-	#blueprint-steps div.header .remove {
-		margin-left: auto;
-	}
-
-	#blueprint-steps .step.mine button.save-step {
-		display: none;
-	}
-
-	#blueprint-steps table.vars,
-	#blueprint-steps table.vars tbody,
-	#blueprint-steps table.vars tr,
-	#blueprint-steps table.vars td {
-		display: block;
-		width: 100%;
-		box-sizing: border-box;
-	}
-
-	#blueprint-steps table.vars tr td.label {
-		max-width: none;
-		padding: var(--spacing-3) 0 var(--spacing-1);
-		white-space: normal;
-	}
-
-	#blueprint-steps table.vars tr td.field {
-		padding: 0 0 var(--spacing-3);
-	}
-
-	#blueprint-steps td.field > textarea,
-	#blueprint-steps td.field > input[type="text"],
-	#blueprint-steps td.field > select {
-		width: 100%;
-		max-width: none;
-	}
-
-	#blueprint-steps button.code-editor {
-		display: inline-flex;
-		width: 100%;
-		margin: var(--spacing-2) 0 0;
-		box-sizing: border-box;
-	}
-
-	#blueprint-steps .examples ul {
-		overflow-x: visible;
-		padding-bottom: var(--spacing-1);
-	}
-
-	#blueprint-steps .examples ul li {
-		white-space: normal;
-		overflow-wrap: anywhere;
-	}
-
-	#blueprint-steps .examples.for-textarea ul li {
-		display: block;
-		max-width: 100%;
-		margin: var(--spacing-2) 0 0;
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
-	}
-
-	#mobile-show-steps {
-		width: 100%;
-		margin-top: var(--spacing-2);
-		padding: var(--spacing-3) var(--spacing-4);
-		background: light-dark(var(--primary-50), var(--primary-950));
-		color: light-dark(var(--primary-700), var(--primary-200));
-		border: 1px solid light-dark(var(--primary-200), var(--primary-700));
-		font-size: var(--font-size-sm);
-		font-weight: var(--font-weight-semibold);
-		line-height: var(--line-height-tight);
-		box-shadow: var(--shadow-sm);
-		border-radius: var(--radius-lg);
-	}
-
-	#mobile-show-steps:hover {
-		background: light-dark(var(--primary-100), var(--primary-900));
-		border-color: light-dark(var(--primary-300), var(--primary-600));
-		box-shadow: var(--shadow-md);
-	}
-
-	#draghint {
-		display: none;
-	}
-
-	#filter-holder {
-		position: sticky;
-		top: 0;
-		z-index: 10;
-		padding-left: 80px;
-		box-sizing: border-box;
-		width: 100%;
-	}
-
-	#filter-holder::before {
-		content: '← Back';
-		position: absolute;
-		left: var(--spacing-2);
-		top: 50%;
-		transform: translateY(-50%);
-		cursor: pointer;
-		font-weight: var(--font-weight-semibold);
-		color: var(--primary-600);
-		padding: var(--spacing-2);
-	}
-
-	#filter-holder input[type="text"] {
-		width: 100%;
-		box-sizing: border-box;
-	}
-
-	/* Show the mobile button */
-	.mobile-only {
-		display: block !important;
-	}
-
-	/* Compiled blueprint section on mobile */
-	#blueprint-compiled-holder {
-		width: 100%;
-		margin: var(--spacing-4) 0 0 0;
-		padding: var(--spacing-3);
-		border-radius: var(--radius-lg);
-		box-sizing: border-box;
-	}
-
-	#blueprint-compiled-holder > div {
-		margin-bottom: var(--spacing-2);
-		font-size: var(--font-size-base);
-	}
-
-	#blueprint-compiled-header {
-		margin-bottom: var(--spacing-2);
-	}
-
-	#toggle-compiled-panel.mobile-only {
-		display: inline-flex !important;
-		padding: var(--spacing-2) var(--spacing-3);
-		font-size: var(--font-size-sm);
-	}
-
-	#blueprint-compiled-holder.mobile-collapsed #blueprint-compiled-header {
-		margin-bottom: 0;
-	}
-
-	#blueprint-compiled-holder.mobile-collapsed #history-button {
-		display: none;
-	}
-
-	#blueprint-compiled-holder.mobile-collapsed #blueprint-collapsed-stats {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		margin: var(--spacing-2) 0;
-		padding: var(--spacing-4);
-		background: var(--surface-color);
-		border: 1px dashed var(--border-color);
-		border-radius: var(--radius-lg);
-		color: var(--text-muted);
-		font-size: var(--font-size-sm);
-		font-weight: var(--font-weight-semibold);
-	}
-
-	#blueprint-compiled-holder.mobile-collapsed #blueprint-compiled-wrapper,
-	#blueprint-compiled-holder.mobile-collapsed #blueprint-version-selector,
-	#blueprint-compiled-holder.mobile-collapsed #blueprint-size-warning {
-		display: none !important;
-	}
-
-	#blueprint-version-selector {
-		margin-top: var(--spacing-2);
-		margin-bottom: var(--spacing-2);
-	}
-
-	textarea#blueprint-compiled {
-		height: 300px;
-		padding: var(--spacing-2);
-		font-size: var(--font-size-xs);
-		width: 100%;
-		box-sizing: border-box;
-	}
-
-	#blueprint-compiled-wrapper {
-		height: 300px !important;
-	}
-
-	#blueprint-compiled-ace {
-		bottom: 24px;
-	}
-
-	/* Make buttons full width on mobile */
-	#playground-link-holder {
-		flex-direction: row;
-		margin-top: var(--spacing-2);
-		gap: var(--spacing-2);
-		width: 100%;
-	}
-
-	#playground-link {
-		flex: 1;
-		padding: var(--spacing-3) var(--spacing-4);
-		box-sizing: border-box;
-	}
-
-	#download-blueprint {
-		margin-top: 0;
 	}
 }

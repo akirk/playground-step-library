@@ -17,7 +17,9 @@ export interface StepLibraryControllerDependencies {
 
 export class StepLibraryController {
 	private deps: StepLibraryControllerDependencies;
-	private categoryContainers: Map<string, HTMLElement> = new Map();
+	private categoryContainers = new Map<string, HTMLElement>();
+	private emptyResults = document.createElement('p');
+	private collapsedBeforeSearch = new Set<HTMLDetailsElement>();
 
 	constructor(deps: StepLibraryControllerDependencies) {
 		this.deps = deps;
@@ -70,8 +72,10 @@ export class StepLibraryController {
 			this.insertMyStep(name, data);
 		}
 
-		// Hide empty categories
-		this.updateCategoryVisibility();
+		this.emptyResults.className = 'empty-results';
+		this.emptyResults.setAttribute('role', 'status');
+		this.deps.stepList.appendChild(this.emptyResults);
+		this.handleFilterInput();
 	}
 
 	/**
@@ -106,12 +110,6 @@ export class StepLibraryController {
 		const myStepsContainer = this.categoryContainers.get('my-steps');
 		if (!myStepsContainer) return;
 
-		// Show the "My Steps" category
-		const myStepsDetails = myStepsContainer.closest('.step-category') as HTMLElement;
-		if (myStepsDetails) {
-			myStepsDetails.classList.remove('hidden');
-		}
-
 		// Find the correct alphabetical position within "My Steps"
 		let beforeStep: Element | null = null;
 		for (const child of Array.from(myStepsContainer.children)) {
@@ -124,6 +122,7 @@ export class StepLibraryController {
 
 		const step = createStep(name, data, this.deps.showCallbacks);
 		myStepsContainer.insertBefore(step, beforeStep);
+		this.handleFilterInput();
 		step.querySelectorAll('input,textarea').forEach(fixMouseCursor);
 	}
 
@@ -137,136 +136,81 @@ export class StepLibraryController {
 			filterInput.addEventListener('input', () => {
 				this.handleFilterInput();
 			});
-			filterInput.addEventListener('keydown', (event) => {
-				this.handleFilterKeydown(event);
-			});
-		}
-
-		// Show builtin checkbox
-		const showBuiltinCheckbox = document.getElementById('show-builtin') as HTMLInputElement;
-		if (showBuiltinCheckbox) {
-			showBuiltinCheckbox.addEventListener('change', () => {
-				this.handleShowBuiltinChange();
-			});
-
-			// Set initial state
-			if (showBuiltinCheckbox.checked) {
-				this.deps.stepList.classList.add('show-builtin');
-			} else {
-				this.deps.stepList.classList.remove('show-builtin');
-			}
-		}
-	}
-
-	/**
-	 * Handle filter input event
-	 */
-	private handleFilterInput(): void {
-		const filterInput = document.getElementById('filter') as HTMLInputElement;
-
-		// Convert to a fuzzy search term by allowing any character to be followed by any number of any characters
-		const filter = new RegExp(filterInput.value.replace(/(.)/g, '$1.*'), 'i');
-
-		this.deps.stepList.querySelectorAll('.step').forEach((step) => {
-			const stepElement = step as HTMLElement;
-			if (stepElement.dataset.id?.toLowerCase().match(filter)) {
-				stepElement.classList.remove('hidden');
-			} else {
-				stepElement.classList.add('hidden');
-			}
-		});
-
-		// Hide categories where all steps are hidden
-		this.updateCategoryVisibilityAfterFilter();
-	}
-
-	/**
-	 * Update category visibility after filtering
-	 */
-	private updateCategoryVisibilityAfterFilter(): void {
-		this.deps.stepList.querySelectorAll('.step-category').forEach((details) => {
-			const stepsContainer = details.querySelector('.step-category-steps');
-			if (!stepsContainer) return;
-
-			const allSteps = stepsContainer.querySelectorAll('.step');
-			const visibleSteps = stepsContainer.querySelectorAll('.step:not(.hidden)');
-
-			if (allSteps.length === 0 || visibleSteps.length === 0) {
-				(details as HTMLElement).classList.add('hidden');
-			} else {
-				(details as HTMLElement).classList.remove('hidden');
-			}
-		});
-	}
-
-	/**
-	 * Hide categories that have no steps
-	 */
-	private updateCategoryVisibility(): void {
-		this.deps.stepList.querySelectorAll('.step-category').forEach((details) => {
-			const stepsContainer = details.querySelector('.step-category-steps');
-			if (!stepsContainer) return;
-
-			const categoryId = (details as HTMLElement).dataset.categoryId;
-			// Don't hide "My Steps" here — it's managed separately
-			if (categoryId === 'my-steps') return;
-
-			if (stepsContainer.children.length === 0) {
-				(details as HTMLElement).classList.add('hidden');
-			}
-		});
-	}
-
-	/**
-	 * Handle filter keydown for navigation
-	 */
-	private handleFilterKeydown(event: KeyboardEvent): void {
-		if (event.key === 'ArrowDown') {
-			const steps = this.deps.stepList.querySelectorAll('.step');
-			for (let i = 0; i < steps.length; i++) {
-				const step = steps[i] as HTMLElement;
-				if (!step.classList.contains('hidden')) {
-					step.focus();
-					break;
+			filterInput.addEventListener('keydown', event => {
+				if (event.key === 'ArrowDown') {
+					event.preventDefault();
+					this.visibleStepButtons()[0]?.focus();
 				}
-			}
+			});
+		}
+
+		document.getElementById('show-builtin')?.addEventListener('change', () => this.handleFilterInput());
+
+		this.deps.stepList.addEventListener('keydown', event => {
+			const step = event.target as HTMLElement;
+			if (!step.matches('.stepname')) return;
+			if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
 			event.preventDefault();
-		}
+			const steps = this.visibleStepButtons();
+			const index = steps.indexOf(step) + (event.key === 'ArrowDown' ? 1 : -1);
+			if (index < 0) filterInput?.focus();
+			else steps[index]?.focus();
+		});
 	}
 
-	/**
-	 * Handle show builtin checkbox change
-	 */
-	private handleShowBuiltinChange(): void {
-		const showBuiltinCheckbox = document.getElementById('show-builtin') as HTMLInputElement;
-
-		if (showBuiltinCheckbox.checked) {
-			this.deps.stepList.classList.add('show-builtin');
-		} else {
-			this.deps.stepList.classList.remove('show-builtin');
-		}
+	visibleStepButtons(): HTMLElement[] {
+		return Array.from(this.deps.stepList.querySelectorAll<HTMLElement>('.step-category[open] .step:not(.hidden) .stepname'));
 	}
 
-	/**
-	 * Clear the filter input
-	 */
-	clearFilter(): void {
-		const filterInput = document.getElementById('filter') as HTMLInputElement;
-		if (filterInput) {
-			filterInput.value = '';
+	private handleFilterInput(): void {
+		const filter = document.querySelector<HTMLInputElement>('#filter')?.value.trim().toLowerCase() ?? '';
+		const showBuiltin = document.querySelector<HTMLInputElement>('#show-builtin')?.checked ?? true;
+		let matches = 0;
+		let excluded = 0;
 
-			// Show all steps
-			this.deps.stepList.querySelectorAll('.step').forEach((step) => {
-				step.classList.remove('hidden');
-			});
-
-			// Show all categories (except empty ones)
-			this.deps.stepList.querySelectorAll('.step-category').forEach((details) => {
-				const stepsContainer = details.querySelector('.step-category-steps');
-				if (stepsContainer && stepsContainer.children.length > 0) {
-					(details as HTMLElement).classList.remove('hidden');
+		for (const container of this.categoryContainers.values()) {
+			const category = container.closest('details')!;
+			let count = 0;
+			container.querySelectorAll<HTMLElement>('.step').forEach(step => {
+				const name = step.dataset.id!.toLowerCase();
+				// Subsequence search keeps shortcuts like "ssn" literal, including punctuation.
+				let position = 0;
+				for (const character of filter) {
+					const index = name.indexOf(character, position);
+					if (index === -1) {
+						step.classList.add('hidden');
+						return;
+					}
+					position = index + 1;
 				}
+				const disabled = !showBuiltin && step.classList.contains('builtin');
+				step.classList.toggle('hidden', disabled);
+				if (disabled) excluded++;
+				else count++;
 			});
+
+			category.classList.toggle('hidden', !count);
+			if (filter && count && !category.open) {
+				this.collapsedBeforeSearch.add(category);
+				category.open = true;
+			}
+			matches += count;
 		}
+
+		if (!filter) {
+			this.collapsedBeforeSearch.forEach(category => category.open = false);
+			this.collapsedBeforeSearch.clear();
+		}
+		this.emptyResults.hidden = matches > 0;
+		this.emptyResults.textContent = matches ? '' : excluded
+			? 'Enable Built-in to see matching steps.'
+			: 'No matching steps. Try a shorter name or clear the search.';
+		this.deps.stepList.scrollTop = 0;
+	}
+
+	clearFilter(): void {
+		const filter = document.querySelector<HTMLInputElement>('#filter');
+		if (filter) filter.value = '';
+		this.handleFilterInput();
 	}
 }

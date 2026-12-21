@@ -27,7 +27,7 @@ export class BlueprintCompilationController {
 	 * Transform and compile the blueprint JSON
 	 * This orchestrates blueprint compilation, URL generation, and preview mode updates
 	 */
-	transformJson(): void {
+	transformJson({ updatePreview = true } = {}): boolean {
 		const queries: string[] = [];
 		let useBlueprintURLParam = false;
 		let outputData: any;
@@ -39,15 +39,19 @@ export class BlueprintCompilationController {
 			try {
 				const manualBlueprint = this.deps.getBlueprintValue();
 				outputData = manualBlueprint ? JSON.parse(manualBlueprint) : {};
+				if (!outputData || typeof outputData !== 'object' || Array.isArray(outputData)) {
+					alert('The blueprint must be a JSON object.');
+					return false;
+				}
 			} catch (e) {
 				console.error('Invalid JSON in manual edit mode:', e);
-				alert('Invalid JSON in blueprint. Please fix syntax errors before launching.');
-				return;
+				alert('Invalid JSON in blueprint. Please fix the syntax errors.');
+				return false;
 			}
 		} else {
 			const jsonInput = getBlueprint();
 			if ( !jsonInput ) {
-				return;
+				return false;
 			}
 
 			// Prepare compilation options from UI elements
@@ -215,8 +219,10 @@ export class BlueprintCompilationController {
 		// Check blueprint size and show warning if needed
 		updateBlueprintSizeWarning(href);
 
-		// Handle split view mode
-		handleSplitViewMode(href, this.deps.blueprintUIDeps);
+		if (updatePreview) {
+			handleSplitViewMode(href, this.deps.blueprintUIDeps);
+		}
+		return true;
 	}
 
 	/**

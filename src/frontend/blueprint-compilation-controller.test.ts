@@ -1,13 +1,15 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { BlueprintCompilationController } from './blueprint-compilation-controller';
 import { isManualEditMode } from './app-state';
 
 describe('BlueprintCompilationController', () => {
 	let controller: BlueprintCompilationController;
+	let draft: string;
 
 	beforeEach(() => {
 		document.body.textContent = '';
 		isManualEditMode.value = true;
+		draft = '{}';
 
 		const playground = document.createElement('input');
 		playground.id = 'playground';
@@ -21,7 +23,7 @@ describe('BlueprintCompilationController', () => {
 		const iframe = document.createElement('iframe');
 
 		controller = new BlueprintCompilationController({
-			getBlueprintValue: () => '{}',
+			getBlueprintValue: () => draft,
 			setBlueprintValue: () => {},
 			blueprintUIDeps: {
 				playgroundIframe: iframe
@@ -30,8 +32,28 @@ describe('BlueprintCompilationController', () => {
 	});
 
 	afterEach(() => {
+		vi.restoreAllMocks();
+		vi.unstubAllGlobals();
 		isManualEditMode.value = false;
 		document.body.textContent = '';
+	});
+
+	it.each(['{"broken"', 'null', '[]'])('rejects invalid manual input %s instead of reusing the last URL', input => {
+		const alert = vi.fn();
+		vi.stubGlobal('alert', alert);
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		expect(controller.transformJson()).toBe(true);
+		draft = input;
+		expect(controller.transformJson({ updatePreview: false })).toBe(false);
+		expect(alert).toHaveBeenCalledOnce();
+	});
+
+	it('updates the link from the latest manual draft', () => {
+		controller.transformJson();
+		draft = '{"landingPage":"/sample"}';
+		expect(controller.transformJson({ updatePreview: false })).toBe(true);
+		const link = document.querySelector<HTMLAnchorElement>('#playground-link')!;
+		expect(JSON.parse(decodeURIComponent(link.hash.slice(1))).landingPage).toBe('/sample');
 	});
 
 	it('should not prefix https custom playground URLs again', () => {

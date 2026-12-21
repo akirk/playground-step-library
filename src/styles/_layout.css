@@ -1,190 +1,376 @@
-/* Split view styles */
-body.split-view-right {
-	& #blueprint-builder {
-		margin-top: 0;
-		flex-direction: row;
-		width: 100%;
-		display: flex;
-		padding: var(--spacing-4);
-		gap: var(--spacing-4);
-		box-sizing: border-box;
-		position: absolute;
-		top: 0;
-		left: 0;
-		bottom: 0;
-		width: 50%;
-		overflow-y: auto;
-		overflow-x: hidden;
-	}
+/* Each pane owns its scroll area. Preview shares the space below the toolbar. */
+body {
+	display: flex;
+	flex-direction: column;
+	height: 100dvh;
+}
 
-	& #title-holder {
+#split-view-wrapper {
+	flex: 1;
+	min-height: 0;
+	display: grid;
+	grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+#blueprint-builder {
+	display: grid;
+	grid-template-columns: minmax(14rem, 24%) minmax(0, 1fr) minmax(15rem, 29%);
+	grid-template-rows: minmax(0, 1fr);
+	min-width: 0;
+	min-height: 0;
+}
+
+#step-library-holder, #steps-holder, #blueprint-compiled-holder {
+	min-width: 0;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+#steps-holder {
+	border-inline: 1px solid var(--border-color);
+}
+
+.panel-heading {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-3);
+	min-height: 60px;
+	padding-inline: var(--spacing-5);
+	border-bottom: 1px solid var(--border-color);
+	background: var(--background-color);
+
+	& h2 {
+		font-size: var(--font-size-base);
+		font-weight: var(--font-weight-semibold);
+		line-height: var(--line-height-tight);
+		letter-spacing: -0.02em;
 		margin: 0;
-		padding: var(--spacing-3);
 	}
 
-	& #blueprint-steps {
-		width: 100%;
-		min-height: 200px;
-		max-height: none;
-		border-radius: var(--radius-xl);
-		border: 1px solid var(--border-color);
-		box-sizing: border-box;
-		overflow-y: auto;
-
-		& .step {
-			max-width: 100%;
-			box-sizing: border-box;
-
-			& a.view-source {
-				display: none;
-			}
-		}
-	}
-
-	& .arrow {
-		display: none !important;
-	}
-
-	& #steps-holder {
-		width: 100%;
+	& label,
+	& #step-count {
 		display: flex;
-		flex-direction: column;
-		gap: var(--spacing-4);
+		align-items: center;
+		gap: var(--spacing-1-5);
+		color: var(--text-muted);
+		font-size: var(--font-size-sm);
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
 	}
 
-	& #steps-group {
-		flex-direction: column;
-		position: relative;
+	& label {
+		margin-left: auto;
+		cursor: pointer;
 	}
 
-	& #step-library-holder {
-		width: 100%;
-		display: none;
-		max-height: 600px;
-
-		&.mobile-visible {
-			display: block;
-		}
-	}
-
-	& #filter-holder {
-		position: relative;
-
-		&::before {
-			content: '← Back';
-			position: absolute;
-			left: var(--spacing-4);
-			top: 50%;
-			transform: translateY(-50%);
-			cursor: pointer;
-			font-weight: var(--font-weight-semibold);
-			color: var(--primary-600);
-			padding: var(--spacing-2);
-			z-index: 10;
-			background: var(--surface-elevated);
-		}
-
-		& input[type="text"] {
-			margin-left: 6em;
-		}
-	}
-
-		& #mobile-show-steps {
-			display: block;
-			width: 100%;
-			padding: var(--spacing-3) var(--spacing-4);
-			background: light-dark(var(--primary-50), var(--primary-950));
-			color: light-dark(var(--primary-700), var(--primary-200));
-			border: 1px solid light-dark(var(--primary-200), var(--primary-700));
-			font-size: var(--font-size-sm);
-			font-weight: var(--font-weight-semibold);
-			line-height: var(--line-height-tight);
-			box-shadow: var(--shadow-sm);
-			border-radius: var(--radius-lg);
-			cursor: pointer;
-
-			&:hover {
-				background: light-dark(var(--primary-100), var(--primary-900));
-				border-color: light-dark(var(--primary-300), var(--primary-600));
-				box-shadow: var(--shadow-md);
-			}
-		}
-
-	& #blueprint-compiled-holder {
-		width: 100%;
+	& input {
 		margin: 0;
-		flex: 0 0 auto;
-		box-sizing: border-box;
-	}
-
-	& #step-library {
-		min-height: auto;
-	}
-
-	& #blueprint-compiled {
-		width: 100%;
-		box-sizing: border-box;
-	}
-
-	& #blueprint-version-selector {
-		display: none;
-	}
-
-	& #split-view-container {
-		position: absolute;
-		top: 0;
-		right: 0;
-		width: 50%;
-		height: 100%;
-		display: block !important;
-		border-left: 2px solid var(--border-color);
+		width: 1rem;
+		height: 1rem;
 	}
 }
 
-body.split-view-right #title-holder,
-body.split-view-bottom #title-holder {
-	margin-top: 0;
-}
-
-body.split-view-bottom,
-body.split-view-right {
-	height: 100vh;
-	overflow: hidden;
-}
-
-body.split-view-bottom #split-view-wrapper,
-body.split-view-right #split-view-wrapper {
+#step-library-holder.remove-target {
 	position: relative;
-	height: calc(100vh - 100px); /* Account for header height */
-	overflow: auto;
-}
 
-/* Bottom split view */
-body.split-view-bottom {
-	& #blueprint-builder {
+	&::after {
+		content: 'Drop to remove this step';
 		position: absolute;
-		top: 0;
-		left: 0;
-		right: 0;
-		height: 50%;
-		overflow: auto;
-	}
-
-	& #split-view-container {
-		position: absolute;
-		bottom: 0;
-		left: 0;
-		right: 0;
-		height: 50%;
-		display: block !important;
-		border-top: 2px solid var(--border-color);
-		z-index: 5;
+		inset: var(--spacing-2);
+		display: grid;
+		place-items: center;
+		background: light-dark(var(--danger-50), var(--danger-900));
+		border: 2px dashed var(--remove-link-color);
+		color: light-dark(var(--danger-800), var(--danger-100));
+		font-size: var(--font-size-sm);
+		font-weight: var(--font-weight-semibold);
+		pointer-events: none;
 	}
 }
 
-body.split-view-bottom #playground-iframe,
-body.split-view-right #playground-iframe {
+#filter-holder {
+	position: relative;
+	display: flex;
+	align-items: center;
+	margin: var(--spacing-4) var(--spacing-4) var(--spacing-2);
+
+	& svg {
+		position: absolute;
+		left: var(--spacing-3);
+		color: var(--text-muted);
+		pointer-events: none;
+	}
+}
+
+#filter {
+	width: 100%;
+	min-width: 0;
+	padding: var(--spacing-3) var(--spacing-3) var(--spacing-3) var(--spacing-10);
+	background: var(--surface-color);
+	border-color: var(--button-border);
+
+	&:focus {
+		border-color: var(--link-color);
+		background: var(--background-color);
+	}
+}
+
+#step-library {
+	overflow-y: auto;
+	padding: 0 var(--spacing-2) var(--spacing-4);
+}
+
+#step-canvas {
+	flex: 1;
+	overflow-y: auto;
+	display: flex;
+	flex-direction: column;
+	container-type: inline-size;
+	background-color: var(--surface-color);
+	background-image: radial-gradient(light-dark(var(--gray-300), var(--gray-700)) 0.8px, transparent 1px);
+	background-size: 20px 20px;
+	background-position: center;
+
+	&.drop-target {
+		outline: 2px dashed var(--link-color);
+		outline-offset: -6px;
+		background-color: var(--step-background);
+	}
+}
+
+#blueprint-steps:has(> .step) {
+	padding: var(--spacing-5);
+	counter-reset: step;
+	display: grid;
+	gap: var(--spacing-4);
+
+	& + #draghint {
+		display: none;
+	}
+}
+
+.builder-help {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	padding: var(--spacing-2) var(--spacing-3);
+	min-height: 36px;
+	box-sizing: border-box;
+	gap: var(--spacing-2) var(--spacing-5);
+	border-top: 1px solid var(--border-color);
+	font-size: var(--font-size-xs);
+
+	& a:any-link {
+		color: var(--text-muted);
+		text-decoration: none;
+	}
+
+	& a:hover {
+		color: var(--link-color);
+		text-decoration: underline;
+	}
+}
+
+#step-picker {
+	box-sizing: border-box;
+	padding: 0;
+	width: min(100%, 30rem);
+	max-width: none;
+	max-height: none;
+	height: min(100dvh, 48rem);
+	background: var(--background-color);
+}
+
+#step-picker #step-library-holder {
+	height: 100%;
+}
+
+#mobile-close-steps, #mobile-show-steps, .mobile-instructions, .mobile-only {
+	display: none;
+}
+
+#step-picker #mobile-close-steps {
+	display: inline-flex;
+	padding: var(--spacing-2);
+}
+
+body.split-view-bottom #split-view-wrapper {
+	grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+/* Leave the starter actions in reach when the preview takes half the height. */
+.split-view-bottom #draghint {
+	padding-block: var(--spacing-4);
+
+	& .step-diagram {
+		display: none;
+	}
+
+	& h3 {
+		margin-top: 0;
+	}
+}
+
+body.split-view-right #split-view-wrapper {
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+:is(.split-view-bottom, .split-view-right) #split-view-container {
+	display: block !important;
+	min-height: 0;
+	border: 1px solid var(--border-color);
+}
+
+#playground-iframe {
+	display: block;
 	width: 100%;
 	height: 100%;
 	border: none;
+}
+
+@media (max-width: 1050px) {
+	.panel-heading {
+		min-height: 52px;
+		padding-inline: var(--spacing-3);
+		gap: var(--spacing-2);
+	}
+
+	.panel-heading h2 {
+		font-size: var(--font-size-sm);
+	}
+
+	.panel-heading label, .panel-heading #step-count {
+		font-size: var(--font-size-xs);
+	}
+}
+
+/* Compact builder for phones and the narrow side of a right-hand preview. */
+.split-view-right #blueprint-builder {
+	display: flex;
+	flex-direction: column;
+	overflow: auto;
+}
+
+.split-view-right #blueprint-builder > #step-library-holder,
+.split-view-right .desktop-instructions {
+	display: none;
+}
+
+.split-view-right .mobile-instructions {
+	display: block;
+}
+
+.split-view-right :is(#steps-holder, #blueprint-compiled-holder) {
+	flex: none;
+}
+
+.split-view-right #mobile-show-steps {
+	display: flex;
+}
+
+.split-view-right #blueprint-compiled-wrapper {
+	min-height: 300px;
+}
+
+@media (max-width: 734px) {
+	body:not(.split-view-bottom, .split-view-right) {
+		height: auto;
+		min-height: 100dvh;
+	}
+
+	header {
+		position: sticky;
+		top: 0;
+	}
+
+	#blueprint-builder {
+		display: flex;
+		flex-direction: column;
+	}
+
+	#blueprint-builder > #step-library-holder, .desktop-instructions {
+		display: none;
+	}
+
+	.mobile-instructions {
+		display: block;
+	}
+
+	#mobile-show-steps, .mobile-only {
+		display: flex;
+	}
+
+	#steps-holder, #blueprint-compiled-holder {
+		flex: none;
+		border: none;
+	}
+
+	#step-canvas {
+		flex: none;
+		overflow: visible;
+	}
+
+	#step-picker {
+		height: 100dvh;
+		width: 100%;
+		border-radius: 0;
+	}
+
+	#filter {
+		font-size: var(--font-size-base);
+	}
+
+	:is(.split-view-bottom, .split-view-right) #blueprint-builder {
+		overflow: auto;
+	}
+
+	/* Leave the starter actions in reach when the preview takes half the height. */
+.split-view-bottom #draghint {
+	padding-block: var(--spacing-4);
+
+	& .step-diagram {
+		display: none;
+	}
+
+	& h3 {
+		margin-top: 0;
+	}
+}
+
+body.split-view-right #split-view-wrapper {
+		grid-template: repeat(2, minmax(0, 1fr)) / minmax(0, 1fr);
+	}
+
+	.builder-help {
+		padding: var(--spacing-3);
+		gap: var(--spacing-2) var(--spacing-3);
+		border-bottom: 1px solid var(--border-color);
+	}
+}
+
+@media (min-width: 735px) and (max-width: 810px) {
+	.builder-help {
+		display: grid;
+		grid-template-columns: auto auto;
+	}
+
+	#clear {
+		font-size: var(--font-size-xs);
+	}
+
+	#clear svg {
+		display: none;
+	}
+
+	#blueprint-compiled-header #history-button {
+		padding: var(--spacing-2);
+	}
+}
+
+@container (max-width: 27rem) {
+	#blueprint-steps:has(> .step) {
+		padding: var(--spacing-3);
+	}
 }

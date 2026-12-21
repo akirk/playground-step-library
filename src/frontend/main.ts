@@ -16,13 +16,11 @@ import * as myBlueprints from './my-blueprints';
 import * as urlController from './url-controller';
 import { type URLControllerDependencies } from './url-controller';
 import * as wizard from './wizard';
-import { type WizardDependencies } from './wizard';
 import { type StepInserterDependencies } from './step-inserter';
 import { toastService } from './toast-service';
 import { parsePlaygroundQueryApi } from './playground-integration';
 import { getDragAfterElement } from './drag-drop';
 import { parseQueryParamsForBlueprint, getBlueprintUrlParam } from './query-params';
-import { createStep } from './step-renderer';
 import { generateLabel } from './label-generator';
 import { blueprintEventBus } from './blueprint-event-bus';
 import { HistoryController, type HistoryControllerDependencies } from './history-controller';
@@ -66,11 +64,11 @@ addEventListener('DOMContentLoaded', function () {
 	window.stepCompiler = compiler;
 	const stepList = document.getElementById('step-library')!;
 	const blueprintSteps = document.getElementById('blueprint-steps')!;
+	const canvas = document.getElementById('step-canvas')!;
 
 	// Note: appState.showCallbacks and appState.isManualEditMode are imported from app-state.ts
 	// URL detection functions are imported from content-detection.ts
 	// DOM utility functions (domUtils.fixMouseCursor, etc.) are imported from dom-utils.ts
-	// createStep is now imported from step-renderer.ts
 
 	// Helper functions to get/set blueprint value from Ace editor or textarea
 	function getBlueprintValue(): string {
@@ -81,15 +79,7 @@ addEventListener('DOMContentLoaded', function () {
 		return textarea ? textarea.value : '';
 	}
 
-	function setBlueprintValue(value: string): void {
-		if (aceEditor.blueprintAceEditor) {
-			aceEditor.blueprintAceEditor.setValue(value, -1);
-		}
-		const textarea = document.getElementById('blueprint-compiled') as HTMLTextAreaElement;
-		if (textarea) {
-			textarea.value = value;
-		}
-	}
+	const setBlueprintValue = aceEditor.setCompiledBlueprint;
 
 	// Initialize Step Library Controller
 	const stepLibraryControllerDeps: StepLibraryControllerDependencies = {
@@ -99,6 +89,26 @@ addEventListener('DOMContentLoaded', function () {
 	};
 	const stepLibraryController = new StepLibraryController(stepLibraryControllerDeps);
 	stepLibraryController.initializeStepLibrary();
+
+	// The same library is docked on desktop and a native modal in compact views.
+	const picker = document.getElementById('step-picker') as HTMLDialogElement;
+	const library = document.getElementById('step-library-holder')!;
+	const builder = document.getElementById('blueprint-builder')!;
+	document.getElementById('mobile-show-steps')!.addEventListener('click', () => {
+		picker.append(library);
+		picker.showModal();
+		document.getElementById('filter')?.focus();
+	});
+	document.getElementById('mobile-close-steps')!.addEventListener('click', () => picker.close());
+	picker.addEventListener('close', () => builder.prepend(library));
+	window.matchMedia('(max-width: 734px)').addEventListener('change', () => picker.close());
+
+	document.querySelectorAll<HTMLButtonElement>('[data-insert]').forEach(button => {
+		button.addEventListener('click', () => {
+			const step = stepList.querySelector(`.step[data-id="${button.dataset.insert}"]:not(.mine)`);
+			if (step) insertStep(step);
+		});
+	});
 
 	// Initialize State Controller
 	const stateControllerDeps: StateControllerDependencies = {
@@ -194,6 +204,8 @@ addEventListener('DOMContentLoaded', function () {
 		blueprintSteps.querySelectorAll('.step').forEach((stepElement) => {
 			if (stepElement instanceof HTMLElement) {
 				stepElement.classList.toggle('show-save-step', isStepModifiedFromDefault(stepElement));
+				const name = stepElement.querySelector('.stepname');
+				if (name && !name.hasAttribute('aria-expanded')) name.setAttribute('aria-expanded', 'true');
 			}
 		});
 	}
@@ -216,7 +228,8 @@ addEventListener('DOMContentLoaded', function () {
 
 		if (event.target.classList.contains('step')) {
 			event.target.classList.remove('dragging');
-			blueprintEventBus.emit('blueprint:updated');
+			canvas.classList.remove('drop-target');
+			library.classList.remove('remove-target');
 		}
 	});
 
@@ -232,18 +245,20 @@ addEventListener('DOMContentLoaded', function () {
 		}
 	});
 
-	function insertStep(step: Element) {
+	function insertStep(step: Element, before?: Element) {
 		const stepElement = step.closest('.step') as HTMLElement | null;
 		if ( !stepElement ) return;
 
 		const stepClone = stepElement.cloneNode( true ) as HTMLElement;
 		stepClone.removeAttribute( 'id' );
-		blueprintSteps.appendChild( stepClone );
+		blueprintSteps.insertBefore( stepClone, before ?? null );
 		stepClone.classList.remove( 'dragging' );
 		stepClone.classList.remove( 'hidden' );
 		stepClone.querySelectorAll( 'input,textarea' ).forEach( domUtils.fixMouseCursor );
 		blueprintEventBus.emit( 'blueprint:updated' );
-		( stepClone.querySelector( 'input,textarea' ) as HTMLElement | null )?.focus();
+		if (picker.open) picker.close();
+		const field = Array.from(stepClone.querySelectorAll<HTMLElement>('input, textarea, select')).find(input => input.getClientRects().length);
+		(field ?? stepClone.querySelector<HTMLButtonElement>('.stepname'))?.focus();
 
 		if ( window.goatcounter && stepElement.dataset.step ) {
 			window.goatcounter.count( {
@@ -251,12 +266,6 @@ addEventListener('DOMContentLoaded', function () {
 				title: 'Step Used: ' + stepElement.dataset.step,
 				event: true
 			} );
-		}
-
-		// Hide the mobile step library overlay after adding a step
-		const stepLibraryHolder = document.getElementById('step-library-holder');
-		if (stepLibraryHolder) {
-			stepLibraryHolder.classList.remove('mobile-visible');
 		}
 	}
 
@@ -284,6 +293,14 @@ addEventListener('DOMContentLoaded', function () {
 	blueprintSteps.addEventListener('change', updateSaveStepButtonVisibility);
 	new MutationObserver(updateSaveStepButtonVisibility).observe(blueprintSteps, { childList: true, subtree: true });
 
+	blueprintSteps.addEventListener('keydown', event => {
+		if (event.key === 'Enter' && event.target instanceof HTMLInputElement && !event.isComposing) {
+			event.preventDefault();
+			blueprintEventBus.emit('blueprint:updated');
+			document.getElementById('playground-link')?.click();
+		}
+	});
+
 	document.addEventListener('keyup', (event) => {
 		if (event.ctrlKey || event.altKey || event.metaKey) {
 			return;
@@ -292,18 +309,13 @@ addEventListener('DOMContentLoaded', function () {
 			return;
 		}
 		const targetId = (event.target as HTMLElement).id;
-		if (targetId === 'blueprint-compiled') {
+		if (targetId === 'blueprint-compiled' || event.target.closest('#wizard-container')) {
 			return;
 		}
 		if (targetId === 'filter') {
 			if (event.key === 'Enter') {
-				const stepLibrary = document.getElementById('step-library');
-				if (stepLibrary && stepLibrary.querySelectorAll('.step:not(.hidden)').length === 1) {
-					const step = stepLibrary.querySelector('.step:not(.hidden)');
-					if (step) {
-						insertStep(step);
-					}
-				}
+				const matches = stepLibraryController.visibleStepButtons();
+				if (matches.length === 1) insertStep(matches[0]);
 			}
 			return;
 		}
@@ -314,67 +326,23 @@ addEventListener('DOMContentLoaded', function () {
 			}
 			return;
 		}
-		if (event.key === 'Enter') {
-			if (event.target.closest('#save-step')) {
-				saveMyStep();
-				return;
-			}
-			if (event.target.closest('#step-library .step')) {
-				insertStep(event.target);
-				return;
-			}
-			if (event.target.closest('input') && !event.target.closest('.ace_search_form')) {
-				blueprintEventBus.emit('blueprint:updated');
-				const playgroundLink = document.getElementById('playground-link');
-				if (playgroundLink instanceof HTMLElement) {
-					playgroundLink.click();
-				}
-				return;
-			}
-		}
-		if (event.target.closest('#step-library .step')) {
-			if (event.key === 'ArrowDown') {
-				const focused = stepList.querySelector('.step:focus');
-				let nextStep = focused?.nextElementSibling;
-				while (nextStep && nextStep.classList.contains('hidden')) {
-					nextStep = nextStep.nextElementSibling;
-				}
-				if (nextStep instanceof HTMLElement) {
-					nextStep.focus();
-				}
-				return;
-			}
-			if (event.key === 'ArrowUp') {
-				const focused = stepList.querySelector('.step:focus');
-				let prevStep = focused?.previousElementSibling;
-				while (prevStep && prevStep.classList.contains('hidden')) {
-					prevStep = prevStep.previousElementSibling;
-				}
-				if (prevStep instanceof HTMLElement) {
-					prevStep.focus();
-				}
-				return;
-			}
-		}
-		if (event.target.closest('input,textarea')) {
+		if (event.key === 'Enter' && event.target.closest('#save-step')) {
+			saveMyStep();
 			return;
 		}
+		if (event.target.closest('input,textarea,select,button:not(.stepname),summary,dialog')) return;
 		if (event.key.match(/^[a-z0-9]$/i)) {
 			const filterEl = document.getElementById('filter');
-			if (filterEl instanceof HTMLInputElement) {
+			if (filterEl instanceof HTMLInputElement && filterEl.getClientRects().length) {
 				filterEl.value = event.key;
 				filterEl.focus();
-				filterEl.dispatchEvent(new Event('keyup'));
+				filterEl.dispatchEvent(new Event('input'));
 			}
 			return;
 		}
-		if (event.key === 'ArrowUp') {
-			(stepList.querySelector('.step:last-child') as HTMLElement | null)?.focus();
-			return;
-		}
-		if (event.key === 'ArrowDown') {
-			(stepList.querySelector('.step') as HTMLElement | null)?.focus();
-			return;
+		if (event.target === document.body && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+			const steps = stepLibraryController.visibleStepButtons();
+			steps[event.key === 'ArrowUp' ? steps.length - 1 : 0]?.focus();
 		}
 	});
 	document.addEventListener( 'change', ( event ) => {
@@ -400,12 +368,13 @@ addEventListener('DOMContentLoaded', function () {
 	document.addEventListener('dblclick', (event) => {
 		if (!(event.target instanceof Element)) return;
 
-		if (event.target.classList.contains('stepname')) {
+		if (event.target.matches('#blueprint-steps .stepname')) {
 			const step = event.target.closest('.step');
 			if (step?.parentNode) {
 				step.parentNode.childNodes.forEach(function (s: Node) {
 					if (s instanceof Element) {
-						s.classList.toggle('collapsed');
+						const collapsed = s.classList.toggle('collapsed');
+						s.querySelector('.stepname')?.setAttribute('aria-expanded', String(!collapsed));
 					}
 				});
 			}
@@ -428,53 +397,47 @@ addEventListener('DOMContentLoaded', function () {
 	const eventHandlersController = new EventHandlersController(eventHandlersControllerDeps);
 	eventHandlersController.setupEventListeners();
 
-	// Click event handler moved to EventHandlersController
-	blueprintSteps.addEventListener('dragover', (event) => {
+	canvas.addEventListener('dragover', event => {
+		const step = document.querySelector('.step.dragging');
+		if (!step) return;
 		event.preventDefault();
+		if (event.dataTransfer) event.dataTransfer.dropEffect = stepList.contains(step) ? 'copy' : 'move';
+		canvas.classList.add('drop-target');
+	});
+	canvas.addEventListener('dragleave', event => {
+		if (!canvas.contains(event.relatedTarget as Node | null)) canvas.classList.remove('drop-target');
+	});
+	canvas.addEventListener('drop', event => {
+		canvas.classList.remove('drop-target');
+		const step = document.querySelector('.step.dragging');
+		if (!step) return;
+		event.preventDefault();
+		const before = getDragAfterElement(blueprintSteps, event.clientY);
+		if (stepList.contains(step)) {
+			insertStep(step, before);
+		} else if (blueprintSteps.contains(step)) {
+			blueprintSteps.insertBefore(step, before ?? null);
+			blueprintEventBus.emit('blueprint:updated');
+		}
 	});
 
-	blueprintSteps.addEventListener( 'drop', ( event ) => {
+	// Dropping back into the library removes a step. Simply crossing the canvas edge is reversible.
+	library.addEventListener('dragover', event => {
+		if (!blueprintSteps.querySelector('.dragging')) return;
 		event.preventDefault();
-
-		const droppedStep = document.querySelector( '.dragging' );
-		if ( droppedStep && droppedStep.parentNode === stepList ) {
-			const stepClone = droppedStep.cloneNode( true ) as HTMLElement;
-			blueprintSteps.appendChild( stepClone );
-			stepClone.querySelectorAll( 'input,textarea' ).forEach( domUtils.fixMouseCursor );
-			stepClone.classList.remove( 'dragging' );
-		}
-	} );
-
-	// Enable reordering of blocks within block area
-	blueprintSteps.addEventListener('dragover', (event) => {
-		const draggable = document.querySelector('.dragging');
-		if (!draggable || draggable.parentNode === stepList) {
-			return;
-		}
+		library.classList.add('remove-target');
+	});
+	library.addEventListener('dragleave', event => {
+		if (!library.contains(event.relatedTarget as Node | null)) library.classList.remove('remove-target');
+	});
+	library.addEventListener('drop', event => {
+		library.classList.remove('remove-target');
+		const step = blueprintSteps.querySelector('.dragging');
+		if (!step) return;
 		event.preventDefault();
-		const afterElement = getDragAfterElement(blueprintSteps, event.clientY);
-		if (afterElement == null) {
-			blueprintSteps.appendChild(draggable);
-		} else {
-			blueprintSteps.insertBefore(draggable, afterElement);
-		}
+		step.remove();
 		blueprintEventBus.emit('blueprint:updated');
 	});
-
-	// Remove block when dragged out
-	blueprintSteps.addEventListener( 'dragleave', ( event ) => {
-		const draggable = document.querySelector( '.dragging' );
-		if ( !draggable || draggable.parentNode === stepList ) {
-			return;
-		}
-		if ( event.relatedTarget === null || !blueprintSteps.contains( event.relatedTarget as Node ) ) {
-			const removedBlock = document.querySelector( '.dragging' );
-			if ( removedBlock ) {
-				removedBlock.remove();
-			}
-		}
-		blueprintEventBus.emit( 'blueprint:updated' );
-	} );
 
 	// detectUrlType, detectWpAdminUrl are now imported from content-detection.ts
 	// Step insertion functions are now imported from step-inserter.ts
@@ -490,10 +453,6 @@ addEventListener('DOMContentLoaded', function () {
 	document.getElementById( 'clear' )!.addEventListener( 'click', function () {
 		( document.getElementById( 'title' ) as HTMLInputElement ).value = '';
 		blueprintSteps.textContent = '';
-		const draghint = document.createElement( 'div' );
-		draghint.id = 'draghint';
-		draghint.textContent = 'Click or drag the steps to add them here.';
-		blueprintSteps.appendChild( draghint );
 		( document.getElementById( 'examples' ) as HTMLSelectElement ).value = 'Examples';
 		blueprintEventBus.emit( 'blueprint:updated' );
 	} );
@@ -607,17 +566,8 @@ addEventListener('DOMContentLoaded', function () {
 			combinedExamples.steps = combinedExamples.steps.concat( step );
 		} );
 
-		if ( combinedExamples.steps.length > 0 ) {
-			const draghint = document.getElementById( 'draghint' );
-			if ( draghint ) {
-				draghint.style.display = 'none';
-			}
-		} else {
-			const draghint = document.getElementById( 'draghint' );
-			if ( draghint ) {
-				draghint.style.display = '';
-			}
-		}
+		const count = state.length;
+		document.getElementById('step-count')!.textContent = count === 1 ? '1 step' : `${count} steps`;
 
 		appState.setBlueprint( JSON.stringify( combinedExamples, null, 2 ) );
 
@@ -801,6 +751,9 @@ addEventListener('DOMContentLoaded', function () {
 			}
 		}
 	}
+	// Settings-only links have no step nodes to trigger the initial compilation.
+	if (!blueprintUrlParam && !appState.getBlueprint()) blueprintEventBus.emit('blueprint:updated');
+
 	examplesSelect.addEventListener( 'change', function ( this: HTMLSelectElement ) {
 		if ( 'Examples' === this.value ) {
 			return;
@@ -809,36 +762,26 @@ addEventListener('DOMContentLoaded', function () {
 	} );
 	stepLibraryController.clearFilter();
 
-	// Wizard Mode Implementation
-	// Initialize wizard with dependencies
-	const wizardDeps: WizardDependencies = {
-		customSteps,
-		setBlueprintValue,
-		createStep,
-		showCallbacks: appState.showCallbacks,
-		blueprintSteps
-	};
-
-	wizard.initWizard(wizardDeps);
+	wizard.initWizard({ customSteps });
 
 	// Make wizard functions globally accessible
 	window.removeWizardStep = wizard.removeWizardStep;
 	window.removeWizardPlugin = wizard.removeWizardPlugin;
 	window.removeWizardTheme = wizard.removeWizardTheme;
 
-	// Manual Edit Mode functionality
-	const blueprintTextarea = document.getElementById( 'blueprint-compiled' )!;
+	aceEditor.initBlueprintEditor(transformJson);
+	window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', aceEditor.updateAllAceEditorThemes);
 
-	blueprintTextarea.addEventListener( 'focus', function () {
-		aceEditor.initBlueprintAceEditor( getBlueprintValue, appState.isManualEditMode, transformJson );
-	} );
+	// Refresh the link from manual edits without restarting a running preview.
+	function preparePlaygroundLink(): boolean {
+		return !appState.isManualEditMode.value || blueprintCompilationController.transformJson({ updatePreview: false });
+	}
 
-	blueprintTextarea.addEventListener( 'click', function () {
-		aceEditor.initBlueprintAceEditor( getBlueprintValue, appState.isManualEditMode, transformJson );
-	} );
-
-	// Intercept playground link clicks to regenerate URL if in manual edit mode
 	document.getElementById( 'playground-link' )!.addEventListener( 'click', function ( e ) {
+		if ( !preparePlaygroundLink() ) {
+			e.preventDefault();
+			return;
+		}
 		if ( window.goatcounter ) {
 			window.goatcounter.count( {
 				path: 'launch-playground',
@@ -851,15 +794,6 @@ addEventListener('DOMContentLoaded', function () {
 		const blueprintString = getBlueprintValue();
 		if ( blueprintString && blueprintString.trim() && !isBlueprintAlreadySaved() ) {
 			showSavePromptToast();
-		}
-
-		if ( appState.isManualEditMode.value ) {
-			e.preventDefault();
-			transformJson();
-			// Allow the click to proceed after transformJson updates the href
-			setTimeout( () => {
-				window.open( ( document.getElementById( 'playground-link' ) as HTMLAnchorElement ).href, '_blank' );
-			}, 0 );
 		}
 	} );
 
@@ -882,6 +816,7 @@ addEventListener('DOMContentLoaded', function () {
 	const moreOptionsMenu = document.getElementById( 'more-options-menu' );
 
 	document.getElementById( 'copy-playground-url-menu' )!.addEventListener( 'click', async function ( e ) {
+		if ( !preparePlaygroundLink() ) return;
 		const playgroundUrl = ( document.getElementById( 'playground-link' ) as HTMLAnchorElement ).href;
 		const button = e.currentTarget as HTMLElement;
 		const originalContent = button.cloneNode( true );
@@ -1186,11 +1121,6 @@ addEventListener('DOMContentLoaded', function () {
 			return;
 		}
 
-		const draghint = document.getElementById( 'draghint' );
-		if ( draghint ) {
-			draghint.remove();
-		}
-
 		const container = document.getElementById( 'blueprint-steps' )!;
 		const missingSteps = processSteps( stepsData.steps, container );
 
@@ -1212,10 +1142,6 @@ addEventListener('DOMContentLoaded', function () {
 
 		const blueprintStepsContainer = document.getElementById( 'blueprint-steps' )!;
 		blueprintStepsContainer.textContent = '';
-		const draghint = document.createElement( 'div' );
-		draghint.id = 'draghint';
-		draghint.textContent = 'Click or drag the steps to add them here.';
-		blueprintStepsContainer.appendChild( draghint );
 
 		if ( title ) {
 			( document.getElementById( 'title' ) as HTMLInputElement ).value = title;
@@ -1235,8 +1161,9 @@ addEventListener('DOMContentLoaded', function () {
 			if ( opts.phpVersion ) {
 				( document.getElementById( 'php-version' ) as HTMLSelectElement ).value = opts.phpVersion;
 			}
-			if ( opts.phpExtensionBundles !== undefined ) {
-				( document.getElementById( 'phpExtensionBundles' ) as HTMLInputElement ).checked = opts.phpExtensionBundles;
+			const extensions = document.getElementById( 'phpExtensionBundles' ) as HTMLInputElement | null;
+			if ( extensions && opts.phpExtensionBundles !== undefined ) {
+				extensions.checked = opts.phpExtensionBundles;
 			}
 			if ( opts.mode ) {
 				( document.getElementById( 'mode' ) as HTMLSelectElement ).value = opts.mode;
@@ -1380,11 +1307,6 @@ addEventListener('DOMContentLoaded', function () {
 				managePlaygroundsDialog.close();
 			}
 		});
-	}
-
-	// Initialize empty blueprint if no steps are present
-	if (blueprintSteps.querySelectorAll('.step').length === 0) {
-		setBlueprintValue(JSON.stringify({}, null, 2));
 	}
 
 	// Register WebMCP tools when document.modelContext is available

@@ -134,6 +134,19 @@ export function initMoreOptionsDropdown(container: HTMLElement): void {
 		return;
 	}
 
+	const trigger = button as HTMLButtonElement;
+	const dropdown = menu as HTMLElement;
+	const syncExpanded = () => trigger.setAttribute('aria-expanded', String(dropdown.style.display === 'block'));
+	syncExpanded();
+	new MutationObserver(syncExpanded).observe(dropdown, { attributes: true, attributeFilter: ['style'] });
+
+	container.addEventListener('keydown', event => {
+		if (event.key === 'Escape' && dropdown.style.display === 'block') {
+			dropdown.style.display = 'none';
+			trigger.focus();
+		}
+	});
+
 	button.addEventListener('click', function (e) {
 		e.stopPropagation();
 		const isVisible = (menu as HTMLElement).style.display === 'block';

@@ -22,18 +22,19 @@ export function createStep(
 	const step = document.createElement('div');
 	step.dataset.step = data.step;
 	step.className = 'step';
-	step.tabIndex = 0;
 	const div = document.createElement('div');
 	div.className = 'header';
 	step.appendChild(div);
-	const span = document.createElement('span');
-	span.className = 'stepname';
-	span.innerText = name;
-	div.appendChild(span);
+	const stepName = document.createElement('button');
+	stepName.className = 'stepname';
+	stepName.innerText = name;
+	div.appendChild(stepName);
 	if (data.mine) {
 		step.classList.add('mine');
 		const optionsHolder = document.createElement('details');
-		optionsHolder.appendChild(document.createElement('summary'));
+		const summary = document.createElement('summary');
+		summary.setAttribute('aria-label', 'Step options');
+		optionsHolder.appendChild(summary);
 		optionsHolder.className = 'options';
 		const options = document.createElement('div');
 		const del = document.createElement('button');
@@ -101,21 +102,26 @@ export function createStep(
 		step.classList.add('builtin');
 	}
 
+	const actions = document.createElement('div');
+	actions.className = 'step-actions';
+	div.appendChild(actions);
 	const viewSource = document.createElement('a');
 	viewSource.className = 'view-source';
 	viewSource.href = 'steps/' + name + '.ts';
 	viewSource.innerText = 'View Source';
-	div.appendChild(viewSource);
+	actions.appendChild(viewSource);
 
 	const saveStep = document.createElement('button');
 	saveStep.className = 'save-step';
 	saveStep.innerText = 'Save to My Steps';
-	div.appendChild(saveStep);
+	actions.appendChild(saveStep);
 
 	const remove = document.createElement('a');
 	remove.className = 'remove';
 	remove.href = '';
-	remove.innerText = '✕';
+	remove.setAttribute('aria-label', 'Remove ' + name);
+	remove.title = 'Remove step';
+	remove.innerHTML = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M6 18 18 6"/></svg>';
 	div.appendChild(remove);
 
 	if (data.description) {
@@ -137,6 +143,7 @@ export function createStep(
 		const input = document.createElement('input');
 		input.type = 'text';
 		input.name = 'count';
+		input.setAttribute('aria-label', 'count');
 		input.pattern = '^\\d+$';
 		input.value = String(data.count || '');
 		td.appendChild(input);
@@ -262,6 +269,7 @@ export function createStep(
 					}
 				}
 			}
+			td.querySelector('input:not([type=checkbox]), textarea, select')?.setAttribute('aria-label', v.name);
 			tr.appendChild(td);
 			vars.appendChild(tr);
 		});
